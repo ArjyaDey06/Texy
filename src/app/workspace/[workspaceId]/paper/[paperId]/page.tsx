@@ -145,7 +145,9 @@ export default function PaperStudioPage() {
       );
       latestJsonRef.current = p.contentJson;
 
-      const hasStoredLatex = Boolean(p.latexCode && p.latexCode.trim().length > 0);
+      const hasMultiTexProject = loadedFiles.some((f) => f.kind === "tex");
+      const hasStoredLatex =
+        hasMultiTexProject && Boolean(p.latexCode && p.latexCode.trim().length > 0);
       setIsCustomLatex(hasStoredLatex);
       isCustomLatexRef.current = hasStoredLatex;
 
@@ -180,6 +182,8 @@ export default function PaperStudioPage() {
           activeAutoIndex: defaultAutoIndex,
           activeUseChapters: defaultChapters,
           forceUseLatex: hasStoredLatex,
+          activeProjectFiles: loadedFiles,
+          activeMainFile: resolvedMain,
         });
       }, 80);
     } catch (err) {
@@ -509,12 +513,16 @@ export default function PaperStudioPage() {
     activeAutoIndex?: boolean;
     activeUseChapters?: boolean;
     forceUseLatex?: boolean;
+    activeProjectFiles?: ProjectFile[];
+    activeMainFile?: string;
   }) => {
     const activeTpl = opts?.activeTpl ?? templateId;
     const currentJson = opts?.activeJson ?? (latestJsonRef.current || contentJson);
     const activeTitle = opts?.activeTitle ?? title;
     const activeAutoIndex = opts?.activeAutoIndex ?? autoIndex;
     const activeUseChapters = opts?.activeUseChapters ?? useChapters;
+    const effectiveProjectFiles = opts?.activeProjectFiles ?? projectFiles;
+    const effectiveMainFile = opts?.activeMainFile ?? mainFile;
     const shouldUseCustom =
       opts?.forceUseLatex !== undefined
         ? opts.forceUseLatex
@@ -555,8 +563,9 @@ export default function PaperStudioPage() {
           autoIndex: activeAutoIndex,
           useChapters: activeUseChapters,
           authors: authorNames.length > 0 ? authorNames : ["Research Team"],
-          projectFiles: projectFiles.length > 0 ? projectFiles : undefined,
-          mainFile,
+          projectFiles:
+            effectiveProjectFiles.length > 0 ? effectiveProjectFiles : undefined,
+          mainFile: effectiveMainFile,
         }),
       });
 
@@ -828,6 +837,30 @@ export default function PaperStudioPage() {
                   setExternalUpdateVersion((v) => v + 1);
                 }
                 return next;
+              });
+            }}
+            onAddBibEntry={async (rawBibEntry) => {
+              const existingBib = projectFiles.find(
+                (f) => f.kind === "bib" && f.path.toLowerCase().endsWith(".bib")
+              );
+              const targetPath = existingBib?.path || "references.bib";
+              const nextContent = existingBib?.content
+                ? `${existingBib.content.trim()}\n\n${rawBibEntry.trim()}\n`
+                : `${rawBibEntry.trim()}\n`;
+              const updatedBib: ProjectFile = {
+                ...(existingBib || {
+                  path: targetPath,
+                  kind: "bib",
+                  editable: true,
+                }),
+                content: nextContent,
+              };
+              const saved = await savePaperFile(paperId, workspaceId, updatedBib);
+              setProjectFiles((prev) => {
+                const exists = prev.some((f) => f.path === targetPath);
+                return exists
+                  ? prev.map((f) => (f.path === targetPath ? saved : f))
+                  : [...prev, saved];
               });
             }}
           />

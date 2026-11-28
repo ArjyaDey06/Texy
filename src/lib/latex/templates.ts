@@ -234,12 +234,23 @@ ${useChapters ? "\\newpage" : "\\vspace{1em}"}
     frontMatter += `\n% --- MAIN CHAPTERS (ARABIC NUMBERING) ---\n\\pagenumbering{arabic}\n`;
   }
 
+  const hasCitations = /\\cite\{/.test(bodyContent);
+  const hasBibBlock =
+    /\\bibliography\{/.test(bodyContent) ||
+    /\\begin\{thebibliography\}/.test(bodyContent);
+  const bibStyle =
+    options.templateId === "ieee-conference" ? "IEEEtran" : "unsrt";
+  const autoBibBlock =
+    hasCitations && !hasBibBlock
+      ? `\n\\bibliographystyle{${bibStyle}}\n\\bibliography{references}\n`
+      : "";
+
   return `${preambleBlock}
 
 \\begin{document}
 ${frontMatter}
 ${bodyContent.trim()}
-
+${autoBibBlock}
 \\end{document}
 `;
 }

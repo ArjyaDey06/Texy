@@ -69,15 +69,22 @@ export async function replaceAllPaperFiles(
   const saved: ProjectFile[] = [];
   for (const file of files) {
     const fileId = toProjectFileDocId(file.path);
-    const payload: ProjectFile = {
-      ...file,
+    const payload: Record<string, any> = {
       id: fileId,
       paperId,
       workspaceId,
+      path: file.path,
+      kind: file.kind,
       updatedAt: now,
     };
+    if (file.content !== undefined) payload.content = file.content;
+    if (file.contentJson !== undefined) payload.contentJson = file.contentJson;
+    if (file.url !== undefined) payload.url = file.url;
+    if (file.editable !== undefined) payload.editable = file.editable;
+    if (file.isMain !== undefined) payload.isMain = file.isMain;
+
     batch.set(doc(db, `papers/${paperId}/files`, fileId), payload);
-    saved.push(payload);
+    saved.push(payload as ProjectFile);
   }
 
   await batch.commit();

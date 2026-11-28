@@ -1,0 +1,16 @@
+services:
+  compile-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    mem_limit: 1g
+    cpus: 1.0
+    read_only: true
+    tmpfs:
+      - /tmp:rw,size=512m
+    environment:
+      - PORT=8080
+      - NODE_ENV=production
+    restart: unless-stopped

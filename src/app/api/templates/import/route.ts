@@ -550,16 +550,31 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Detect if all files share a single top-level wrapper folder (e.g. "Template_Folder/report.tex")
+      // Detect if all entries share a single top-level wrapper folder (e.g. "ZipWrapper/main.tex")
+      // Only strip it if the main .tex file does NOT already reference paths starting with that folder!
       const firstSegments = new Set(
         rawEntries.map((e) => e.path.split("/")[0]).filter(Boolean)
       );
-      const hasSharedTopDir =
-        firstSegments.size === 1 &&
-        rawEntries.every((e) => e.path.includes("/"));
-      const sharedPrefix = hasSharedTopDir
-        ? Array.from(firstSegments)[0] + "/"
-        : "";
+      const candidateTop =
+        firstSegments.size === 1 && rawEntries.every((e) => e.path.includes("/"))
+          ? Array.from(firstSegments)[0]
+          : "";
+      let shouldStripTop = Boolean(candidateTop);
+      if (candidateTop) {
+        const texCandidate = rawEntries.find(
+          (e) =>
+            e.path.toLowerCase().endsWith(".tex") &&
+            /\\documentclass/i.test(e.data.toString("utf8"))
+        );
+        if (texCandidate) {
+          const mainBody = texCandidate.data.toString("utf8");
+          const escapedTop = candidateTop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          if (new RegExp(`\\\\(?:input|include|includegraphics)(?:\\[[^\\]]*\\])?\\{${escapedTop}/`, "i").test(mainBody)) {
+            shouldStripTop = false;
+          }
+        }
+      }
+      const sharedPrefix = shouldStripTop ? candidateTop + "/" : "";
 
       const entries = rawEntries.map((e) => ({
         path: sharedPrefix ? e.path.slice(sharedPrefix.length) : e.path,
@@ -651,14 +666,85 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Find the root .tex file (the one containing \documentclass or report.tex / main.tex)
+      // Recursively inline \input{...} and \include{...} relative to each file (just like LaTeX)
+      const stripComments = (str: string) =>
+        str
+          .split("\n")
+          .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
+          .join("\n");
+
+      const resolveInputs = (texContent: string, currentFilePath: string, depth = 0): string => {
+        if (depth > 6) return texContent;
+        const uncommented = stripComments(texContent);
+        const currentDir = path.posix.dirname(currentFilePath);
+        return uncommented.replace(
+          /\\(?:input|include)\{([^}]+)\}/gi,
+          (_, targetName) => {
+            const cleanTarget = targetName.trim().replace(/^\.\//, "").replace(/\\/g, "/");
+            const relFromDir =
+              currentDir && currentDir !== "."
+                ? `${currentDir}/${cleanTarget}`
+                : cleanTarget;
+            const relLower = relFromDir.toLowerCase();
+            const cleanLower = cleanTarget.toLowerCase();
+            const baseTarget = path.posix.basename(cleanTarget);
+            const baseLower = baseTarget.toLowerCase();
+
+            const candidates = [
+              relFromDir,
+              `${relFromDir}.tex`,
+              relLower,
+              `${relLower}.tex`,
+              cleanTarget,
+              `${cleanTarget}.tex`,
+              cleanLower,
+              `${cleanLower}.tex`,
+              baseTarget,
+              `${baseTarget}.tex`,
+              baseLower,
+              `${baseLower}.tex`,
+            ];
+
+            for (const c of candidates) {
+              const exactPath = Object.keys(texFilesByPath).find(
+                (p) => p.toLowerCase() === c.toLowerCase()
+              );
+              if (exactPath) {
+                return "\n" + resolveInputs(texFilesByPath[exactPath], exactPath, depth + 1) + "\n";
+              }
+              if (texLookup[c]) {
+                return "\n" + resolveInputs(texLookup[c], currentFilePath, depth + 1) + "\n";
+              }
+            }
+            return "";
+          }
+        );
+      };
+
+      // Find the root .tex file: if multiple files have \documentclass, pick the one with the largest resolved content
       const texPaths = Object.keys(texFilesByPath);
-      const detectedMain =
-        texPaths.find((p) => /\\documentclass/i.test(texFilesByPath[p])) ||
-        texPaths.find((p) =>
-          /^(main|report|thesis|paper)\.tex$/i.test(path.basename(p))
-        ) ||
-        texPaths[0];
+      const docClassCandidates = texPaths.filter((p) =>
+        /\\documentclass/i.test(texFilesByPath[p])
+      );
+
+      let detectedMain = "";
+      if (docClassCandidates.length > 1) {
+        let bestLen = -1;
+        for (const cand of docClassCandidates) {
+          const resolvedLen = resolveInputs(texFilesByPath[cand], cand).length;
+          if (resolvedLen > bestLen) {
+            bestLen = resolvedLen;
+            detectedMain = cand;
+          }
+        }
+      } else {
+        detectedMain =
+          docClassCandidates[0] ||
+          texPaths.find((p) =>
+            /^(main|report|thesis|paper)\.tex$/i.test(path.basename(p))
+          ) ||
+          texPaths[0];
+      }
 
       if (!detectedMain) {
         return NextResponse.json(
@@ -685,43 +771,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Recursively inline \input{...} and \include{...} for Visual Editor preview
-      const stripComments = (str: string) =>
-        str
-          .split("\n")
-          .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
-          .join("\n");
-
-      const resolveInputs = (texContent: string, depth = 0): string => {
-        if (depth > 6) return texContent;
-        const uncommented = stripComments(texContent);
-        return uncommented.replace(
-          /\\(?:input|include)\{([^}]+)\}/gi,
-          (_, targetName) => {
-            const cleanTarget = targetName.trim().replace(/^\.\//, "");
-            const cleanLower = cleanTarget.toLowerCase();
-            const baseTarget = path.basename(cleanTarget);
-            const baseLower = baseTarget.toLowerCase();
-
-            const found =
-              texLookup[cleanTarget] ||
-              texLookup[cleanLower] ||
-              texLookup[`${cleanTarget}.tex`] ||
-              texLookup[`${cleanLower}.tex`] ||
-              texLookup[baseTarget] ||
-              texLookup[baseLower] ||
-              texLookup[`${baseTarget}.tex`] ||
-              texLookup[`${baseLower}.tex`];
-
-            if (found) {
-              return "\n" + resolveInputs(found, depth + 1) + "\n";
-            }
-            return "";
-          }
-        );
-      };
-
-      combinedLatex = resolveInputs(texFilesByPath[mainFile]);
+      combinedLatex = resolveInputs(texFilesByPath[mainFile], mainFile);
     } else if (fileName.endsWith(".tex")) {
       combinedLatex = buffer.toString("utf8");
       mainFile = file.name;

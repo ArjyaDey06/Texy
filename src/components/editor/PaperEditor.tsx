@@ -14,6 +14,13 @@ import {
   looksLikeMarkdown,
   parseAiMarkdownToTiptapNodes,
 } from "@/lib/latex/pasteParser";
+import { CitationNode, CrossRefNode } from "@/lib/latex/tiptapNodes";
+import {
+  parseBibtex,
+  serializeBibEntry,
+  formatShortCitationLabel,
+  BibEntry,
+} from "@/lib/latex/bibtex";
 import type { ProjectFile } from "@/types";
 import {
   Bold,
@@ -40,6 +47,9 @@ import {
   Code2,
   Eye,
   Sparkles,
+  Quote as QuoteCiteIcon,
+  Link2,
+  Search,
 } from "lucide-react";
 
 interface PaperEditorProps {
@@ -57,6 +67,7 @@ interface PaperEditorProps {
   openFilePaths?: string[];
   onSelectProjectFile?: (file: ProjectFile) => void;
   onCloseTab?: (filePath: string) => void;
+  onAddBibEntry?: (rawBibEntry: string) => void;
 }
 
 interface OutlineHeadingItem {
@@ -87,10 +98,25 @@ export function PaperEditor({
   openFilePaths = [],
   onSelectProjectFile,
   onCloseTab,
+  onAddBibEntry,
 }: PaperEditorProps) {
   const [mathInput, setMathInput] = useState("");
   const [isMathModalOpen, setIsMathModalOpen] = useState(false);
   const [isDisplayMath, setIsDisplayMath] = useState(false);
+
+  // Cite modal state
+  const [isCiteModalOpen, setIsCiteModalOpen] = useState(false);
+  const [citeSearch, setCiteSearch] = useState("");
+  const [citeTab, setCiteTab] = useState<"pick" | "add">("pick");
+  const [newBibTitle, setNewBibTitle] = useState("");
+  const [newBibAuthor, setNewBibAuthor] = useState("");
+  const [newBibYear, setNewBibYear] = useState(String(new Date().getFullYear()));
+  const [newBibVenue, setNewBibVenue] = useState("");
+  const [newBibUrl, setNewBibUrl] = useState("");
+  const [newBibRaw, setNewBibRaw] = useState("");
+
+  // Ref modal state
+  const [isRefModalOpen, setIsRefModalOpen] = useState(false);
 
   // Overleaf-style Visual / Code mode & Left sidebar tab (Outline vs Files)
   const [editorMode, setEditorMode] = useState<"visual" | "code">("visual");
@@ -133,6 +159,8 @@ export function PaperEditor({
         placeholder:
           "Type normally here — Chapters, Sections, Figures, Tables & LaTeX are indexed automatically behind the scenes...",
       }),
+      CitationNode,
+      CrossRefNode,
     ],
     content: initialContent || {
       type: "doc",
@@ -327,6 +355,112 @@ export function PaperEditor({
 
     return { headings, figures, tables, totalChapters: c1 };
   }, [docSnapshot, useChapters, paperTitle]);
+
+  // Parse all .bib files in projectFiles for the Cite picker
+  const bibEntries = useMemo<BibEntry[]>(() => {
+    const bibFiles = (projectFiles || []).filter(
+      (f) => f.kind === "bib" && f.path.toLowerCase().endsWith(".bib") && f.content
+    );
+    const all: BibEntry[] = [];
+    for (const bf of bibFiles) {
+      all.push(...parseBibtex(bf.content || ""));
+    }
+    return all;
+  }, [projectFiles]);
+
+  // Build exact LaTeX cross-reference targets matching src/lib/latex/nodes.ts
+  const refTargets = useMemo(() => {
+    const items: Array<{ category: "Heading" | "Figure" | "Table"; label: string; display: string }> = [];
+    outlineData.headings.forEach((h) => {
+      if (h.numberLabel === "Front" || h.numberLabel === "Back") return;
+      const slug =
+        h.text
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "") || "sec";
+      let prefix = "sec";
+      if (useChapters) {
+        prefix = h.level === 1 ? "chap" : h.level === 2 ? "sec" : "subsec";
+      } else {
+        prefix = h.level === 1 ? "sec" : "subsec";
+      }
+      items.push({
+        category: "Heading",
+        label: `${prefix}:${slug}`,
+        display: `${h.numberLabel} ${h.text}`,
+      });
+    });
+    outlineData.figures.forEach((f, idx) => {
+      items.push({
+        category: "Figure",
+        label: `fig:fig_${idx + 1}`,
+        display: `${f.numberLabel}: ${f.caption}`,
+      });
+    });
+    outlineData.tables.forEach((t, idx) => {
+      items.push({
+        category: "Table",
+        label: `tab:tab_${idx + 1}`,
+        display: `${t.numberLabel}: ${t.caption}`,
+      });
+    });
+    return items;
+  }, [outlineData, useChapters]);
+
+  const handleInsertCitation = (entry: BibEntry) => {
+    if (!editor) return;
+    const shortLabel = formatShortCitationLabel(entry);
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "citation",
+        attrs: { key: entry.key, label: shortLabel },
+      })
+      .run();
+    setIsCiteModalOpen(false);
+  };
+
+  const handleAddAndInsertReference = () => {
+    let raw = newBibRaw.trim();
+    if (!raw) {
+      if (!newBibTitle.trim() || !newBibAuthor.trim()) return;
+      raw = serializeBibEntry({
+        title: newBibTitle,
+        author: newBibAuthor,
+        year: newBibYear,
+        venue: newBibVenue,
+        url: newBibUrl,
+      });
+    }
+    const parsed = parseBibtex(raw);
+    if (parsed.length === 0) {
+      alert("Could not parse BibTeX entry. Check the syntax or use the form fields.");
+      return;
+    }
+    if (onAddBibEntry) {
+      onAddBibEntry(raw);
+    }
+    handleInsertCitation(parsed[0]);
+    setNewBibTitle("");
+    setNewBibAuthor("");
+    setNewBibVenue("");
+    setNewBibUrl("");
+    setNewBibRaw("");
+  };
+
+  const handleInsertCrossRef = (targetLabel: string, displayText: string) => {
+    if (!editor) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: "crossRef",
+        attrs: { targetLabel, displayText },
+      })
+      .run();
+    setIsRefModalOpen(false);
+  };
 
   const renderedMathHtml = useMemo(() => {
     if (!mathInput.trim()) return "";
@@ -711,6 +845,27 @@ export function PaperEditor({
             >
               <ImageIcon className="h-3 w-3 text-sky-600" />
               <span>Figure</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setCiteTab("pick");
+                setIsCiteModalOpen(true);
+              }}
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer"
+              title="Insert Citation (\cite{...})"
+            >
+              <QuoteCiteIcon className="h-3 w-3 text-indigo-600" />
+              <span>Cite</span>
+            </button>
+
+            <button
+              onClick={() => setIsRefModalOpen(true)}
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer"
+              title="Insert Cross-Reference to Chapter, Figure, or Table (\ref{...})"
+            >
+              <Link2 className="h-3 w-3 text-emerald-600" />
+              <span>Ref</span>
             </button>
           </div>
 
@@ -1206,6 +1361,256 @@ export function PaperEditor({
                   Insert Formula
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CITE MODAL (REFERENCE SHELF + ADD REFERENCE) */}
+      {isCiteModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="h-6 w-6 rounded bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600">
+                  <QuoteCiteIcon className="h-3.5 w-3.5" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">Insert Citation</h3>
+              </div>
+              <button
+                onClick={() => setIsCiteModalOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex gap-2 mt-3 border-b border-slate-200 pb-2">
+              <button
+                onClick={() => setCiteTab("pick")}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                  citeTab === "pick"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                Saved References ({bibEntries.length})
+              </button>
+              <button
+                onClick={() => setCiteTab("add")}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                  citeTab === "add"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                + Add New Reference
+              </button>
+            </div>
+
+            {citeTab === "pick" ? (
+              <div className="mt-3 space-y-3">
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search by title, author, year, or key..."
+                    value={citeSearch}
+                    onChange={(e) => setCiteSearch(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="max-h-64 overflow-y-auto space-y-1.5">
+                  {bibEntries.length === 0 ? (
+                    <div className="text-center py-8 text-xs text-slate-500 space-y-2">
+                      <p>No references saved in this paper yet.</p>
+                      <button
+                        onClick={() => setCiteTab("add")}
+                        className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-medium hover:bg-indigo-100 cursor-pointer"
+                      >
+                        + Add Your First Reference
+                      </button>
+                    </div>
+                  ) : (
+                    bibEntries
+                      .filter((b) => {
+                        const q = citeSearch.toLowerCase();
+                        return (
+                          !q ||
+                          b.title.toLowerCase().includes(q) ||
+                          b.author.toLowerCase().includes(q) ||
+                          b.key.toLowerCase().includes(q) ||
+                          b.year.includes(q)
+                        );
+                      })
+                      .map((entry) => (
+                        <button
+                          key={entry.key}
+                          onClick={() => handleInsertCitation(entry)}
+                          className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-900 line-clamp-1">
+                              {entry.title}
+                            </span>
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                              {entry.key}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                            {entry.author} {entry.year ? `(${entry.year})` : ""} {entry.venue ? `· ${entry.venue}` : ""}
+                          </div>
+                        </button>
+                      ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Paper Title *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Attention Is All You Need"
+                      value={newBibTitle}
+                      onChange={(e) => setNewBibTitle(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Authors *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Vaswani, Ashish and Shazeer, Noam"
+                      value={newBibAuthor}
+                      onChange={(e) => setNewBibAuthor(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Year
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="2024"
+                      value={newBibYear}
+                      onChange={(e) => setNewBibYear(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Journal / Conference
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. NeurIPS / IEEE"
+                      value={newBibVenue}
+                      onChange={(e) => setNewBibVenue(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      URL / DOI (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="https://arxiv.org/abs/..."
+                      value={newBibUrl}
+                      onChange={(e) => setNewBibUrl(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100">
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                    Or paste raw BibTeX directly:
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="@article{vaswani2017attention, author={...}, title={...}, year={2017}}"
+                    value={newBibRaw}
+                    onChange={(e) => setNewBibRaw(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-800 outline-none focus:border-indigo-500 resize-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setIsCiteModalOpen(false)}
+                    className="px-3 py-1.5 text-xs rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAddAndInsertReference}
+                    disabled={!newBibRaw.trim() && (!newBibTitle.trim() || !newBibAuthor.trim())}
+                    className="px-3.5 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-40 cursor-pointer"
+                  >
+                    Save & Insert Citation
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* CROSS-REFERENCE MODAL (CHAPTERS / FIGURES / TABLES) */}
+      {isRefModalOpen && (
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="h-6 w-6 rounded bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                  <Link2 className="h-3.5 w-3.5" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Insert Cross-Reference
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsRefModalOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 mt-2.5 mb-3">
+              Pick a Chapter, Figure, or Table. LaTeX will automatically keep its number up to date.
+            </p>
+
+            <div className="max-h-72 overflow-y-auto space-y-1.5">
+              {refTargets.length === 0 ? (
+                <div className="text-center py-8 text-xs text-slate-500">
+                  No chapters, figures, or tables found in this document yet.
+                </div>
+              ) : (
+                refTargets.map((item) => (
+                  <button
+                    key={item.label}
+                    onClick={() => handleInsertCrossRef(item.label, item.display)}
+                    className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 flex items-center justify-between gap-2 transition cursor-pointer"
+                  >
+                    <span className="text-xs font-medium text-slate-800 truncate">
+                      {item.display}
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">
+                      {item.category}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>

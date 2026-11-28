@@ -53,6 +53,12 @@ export function serializeInlineContent(nodes: any[]): string {
           }
         }
         return content;
+      } else if (node.type === "citation") {
+        const key = (node.attrs?.key || "").trim();
+        return key ? `\\cite{${key}}` : "";
+      } else if (node.type === "crossRef") {
+        const target = (node.attrs?.targetLabel || "").trim();
+        return target ? `\\ref{${target}}` : "";
       } else if (node.type === "hardBreak") {
         return "\\\\\n";
       }

@@ -199,10 +199,17 @@ export async function updatePaperContent(
   }
 ): Promise<void> {
   const paperRef = doc(db, "papers", paperId);
+  // Strip undefined values so Firestore updateDoc never throws Unsupported field value: undefined
+  const cleanExtra: Record<string, any> = {};
+  if (extraFields) {
+    for (const [k, v] of Object.entries(extraFields)) {
+      if (v !== undefined) cleanExtra[k] = v;
+    }
+  }
   await updateDoc(paperRef, {
-    contentJson,
-    latexCode,
-    ...(extraFields || {}),
+    contentJson: contentJson ?? null,
+    latexCode: latexCode ?? "",
+    ...cleanExtra,
     updatedAt: Date.now(),
   });
 }

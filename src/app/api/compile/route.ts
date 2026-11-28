@@ -262,6 +262,26 @@ export async function POST(req: NextRequest) {
     const entryDir = path.dirname(entryFullPath);
     const entryStem = path.basename(entryRelPath, path.extname(entryRelPath));
 
+    // Remove any pre-existing PDF (e.g. report.pdf bundled inside an uploaded .zip) so we never serve a stale PDF
+    const preExistingPdf = path.join(entryDir, `${entryStem}.pdf`);
+    if (fs.existsSync(preExistingPdf)) {
+      try { fs.unlinkSync(preExistingPdf); } catch {}
+    }
+
+    // If mainFile is inside a folder (e.g. "M.A.S.T.E.R/report.tex") AND references "\input{M.A.S.T.E.R/...",
+    // run the compiler from tempDir so relative \input{M.A.S.T.E.R/...} paths resolve!
+    let compileCwd = entryDir;
+    const relDir = path.dirname(entryRelPath).replace(/\\/g, "/");
+    if (relDir && relDir !== ".") {
+      try {
+        const entryContent = fs.readFileSync(entryFullPath, "utf8");
+        const topSeg = relDir.split("/")[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (new RegExp(`\\\\(?:input|include|includegraphics)(?:\\[[^\\]]*\\])?\\{${topSeg}/`, "i").test(entryContent)) {
+          compileCwd = tempDir;
+        }
+      } catch {}
+    }
+
     let compileSuccess = false;
     let compileLogs = "";
 
@@ -293,7 +313,7 @@ export async function POST(req: NextRequest) {
         const { stdout, stderr } = await execFileAsync(
           tectonicBin,
           ["-Z", "continue-on-errors", "-o", entryDir, entryFullPath],
-          { cwd: entryDir, timeout: 90000, env, maxBuffer: 10 * 1024 * 1024 }
+          { cwd: compileCwd, timeout: 90000, env, maxBuffer: 10 * 1024 * 1024 }
         );
         compileLogs = [stdout, stderr].filter(Boolean).join("\n");
       } else {
@@ -304,7 +324,7 @@ export async function POST(req: NextRequest) {
           entryFullPath,
         ];
         await execFileAsync("pdflatex", args, {
-          cwd: entryDir,
+          cwd: compileCwd,
           timeout: 30000,
           env,
           maxBuffer: 10 * 1024 * 1024,
@@ -316,7 +336,7 @@ export async function POST(req: NextRequest) {
         if (hasBib) {
           try {
             await execFileAsync("bibtex", [entryStem], {
-              cwd: entryDir,
+              cwd: compileCwd,
               timeout: 15000,
               env,
             });
@@ -324,7 +344,7 @@ export async function POST(req: NextRequest) {
         }
 
         const { stdout, stderr } = await execFileAsync("pdflatex", args, {
-          cwd: entryDir,
+          cwd: compileCwd,
           timeout: 30000,
           env,
           maxBuffer: 10 * 1024 * 1024,
