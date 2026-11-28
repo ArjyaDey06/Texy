@@ -157,7 +157,7 @@ export function PaperEditor({
     editorProps: {
       attributes: {
         class:
-          "focus:outline-none min-h-[750px] p-8 md:p-12 font-serif text-zinc-100",
+          "focus:outline-none min-h-[750px] p-8 md:p-12 font-serif text-slate-900",
       },
       handlePaste: (_view, event) => {
         const plain = event.clipboardData?.getData("text/plain") || "";
@@ -336,7 +336,7 @@ export function PaperEditor({
         throwOnError: false,
       });
     } catch {
-      return "<span class='text-red-400 text-xs font-mono'>Invalid formula syntax</span>";
+      return "<span class='text-red-600 text-xs font-mono'>Invalid formula syntax</span>";
     }
   }, [mathInput, isDisplayMath]);
 
@@ -483,17 +483,17 @@ export function PaperEditor({
 
   if (!editor) {
     return (
-      <div className="h-full flex items-center justify-center text-zinc-500 text-xs font-mono">
+      <div className="h-full flex items-center justify-center text-slate-400 text-xs font-mono">
         Initializing document studio...
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#09090b] border-r border-[#1f1f23]">
+    <div className="flex flex-col h-full bg-[#f8fafc] border-r border-slate-200">
       {/* OVERLEAF-STYLE OPEN FILE TABS */}
       {openFilePaths.length > 0 && (
-        <div className="flex items-center gap-0.5 px-2 pt-1.5 bg-[#08080a] border-b border-[#1f1f23] overflow-x-auto select-none shrink-0">
+        <div className="flex items-center gap-0.5 px-2 pt-1.5 bg-slate-50 border-b border-slate-200 overflow-x-auto select-none shrink-0">
           {openFilePaths.map((fp) => {
             const pf = projectFiles.find((f) => f.path === fp);
             const isActive = fp === activeFilePath;
@@ -504,12 +504,12 @@ export function PaperEditor({
                 onClick={() => pf && onSelectProjectFile && onSelectProjectFile(pf)}
                 className={`group flex items-center gap-1.5 px-2.5 py-1.5 rounded-t-md text-[11px] font-mono cursor-pointer border border-b-0 transition shrink-0 ${
                   isActive
-                    ? "bg-[#0c0c0e] text-white border-[#242428]"
-                    : "bg-transparent text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-[#111114]"
+                    ? "bg-white text-slate-900 border-slate-200"
+                    : "bg-transparent text-slate-500 hover:text-slate-800 border-transparent hover:bg-slate-50"
                 }`}
                 title={fp}
               >
-                <FileText className="h-3 w-3 text-emerald-400 shrink-0" />
+                <FileText className="h-3 w-3 text-emerald-600 shrink-0" />
                 <span className="max-w-[130px] truncate">{label}</span>
                 {openFilePaths.length > 1 && onCloseTab && (
                   <button
@@ -517,7 +517,7 @@ export function PaperEditor({
                       e.stopPropagation();
                       onCloseTab(fp);
                     }}
-                    className="opacity-50 hover:opacity-100 hover:text-red-400 p-0.5 rounded"
+                    className="opacity-50 hover:opacity-100 hover:text-red-600 p-0.5 rounded"
                     title="Close tab"
                   >
                     <X className="h-2.5 w-2.5" />
@@ -531,14 +531,14 @@ export function PaperEditor({
 
       {/* TOOLBAR */}
       {!readOnly && (
-        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-[#1f1f23] bg-[#0c0c0e] select-none">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-slate-200 bg-white select-none">
           {/* Outline Sidebar Toggle */}
           <button
             onClick={() => setIsOutlineOpen((prev) => !prev)}
             className={`p-1.5 rounded-md border transition cursor-pointer ${
               isOutlineOpen
-                ? "bg-indigo-500/15 text-indigo-300 border-indigo-500/30"
-                : "bg-[#141416] text-zinc-400 hover:text-white border-[#242428]"
+                ? "bg-indigo-500/15 text-indigo-700 border-indigo-500/30"
+                : "bg-slate-50 text-slate-500 hover:text-slate-900 border-slate-200"
             }`}
             title="Toggle Chapters & Auto-Index Outline"
           >
@@ -549,34 +549,24 @@ export function PaperEditor({
             )}
           </button>
 
-          {/* + NEW CHAPTER BUTTON */}
+          {/* + CHAPTER BUTTON */}
           <button
             onClick={() => setIsChapterModalOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition cursor-pointer shadow-sm"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition cursor-pointer shadow-xs"
             title="Add a new Chapter (automatically numbered in TOC & LaTeX)"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New Chapter</span>
-          </button>
-
-          {/* + Sub-chapter quick button */}
-          <button
-            onClick={() => handleAddSubsectionHere(2)}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-zinc-300 bg-[#141416] hover:bg-[#1e1e24] border border-[#242428] transition cursor-pointer"
-            title="Insert Sub-Chapter / Section (e.g. 1.1)"
-          >
-            <Plus className="h-3 w-3 text-indigo-400" />
-            <span>Sub-Chapter (1.1)</span>
+            <span>Chapter</span>
           </button>
 
           {/* Headings */}
-          <div className="flex items-center gap-0.5 bg-[#141416] p-0.5 rounded-md border border-[#242428]">
+          <div className="flex items-center gap-0.5 bg-slate-50 p-0.5 rounded-md border border-slate-200">
             <button
               onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("heading", { level: 1 })
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title={useChapters ? "Chapter Heading (\\chapter)" : "Section Heading (\\section)"}
             >
@@ -586,8 +576,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("heading", { level: 2 })
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title={
                 useChapters
@@ -601,8 +591,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("heading", { level: 3 })
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Sub-subsection 1.1.1"
             >
@@ -611,13 +601,13 @@ export function PaperEditor({
           </div>
 
           {/* Formatting */}
-          <div className="flex items-center gap-0.5 bg-[#141416] p-0.5 rounded-md border border-[#242428]">
+          <div className="flex items-center gap-0.5 bg-slate-50 p-0.5 rounded-md border border-slate-200">
             <button
               onClick={() => editor.chain().focus().toggleBold().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("bold")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Bold (\textbf)"
             >
@@ -627,8 +617,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleItalic().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("italic")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Italic (\textit)"
             >
@@ -638,8 +628,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleStrike().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("strike")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Strikethrough"
             >
@@ -648,13 +638,13 @@ export function PaperEditor({
           </div>
 
           {/* Lists & Quotes */}
-          <div className="flex items-center gap-0.5 bg-[#141416] p-0.5 rounded-md border border-[#242428]">
+          <div className="flex items-center gap-0.5 bg-slate-50 p-0.5 rounded-md border border-slate-200">
             <button
               onClick={() => editor.chain().focus().toggleBulletList().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("bulletList")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Itemize List"
             >
@@ -664,8 +654,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleOrderedList().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("orderedList")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Numbered List"
             >
@@ -675,8 +665,8 @@ export function PaperEditor({
               onClick={() => editor.chain().focus().toggleBlockquote().run()}
               className={`p-1 rounded transition cursor-pointer ${
                 editor.isActive("blockquote")
-                  ? "bg-[#25252b] text-white"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-white shadow-xs text-slate-900"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Quote"
             >
@@ -688,7 +678,7 @@ export function PaperEditor({
           <div className="flex items-center gap-1">
             <button
               onClick={() => setIsMathModalOpen(true)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-medium text-amber-300 bg-[#1e1b13] hover:bg-[#262217] border border-[#3b3420] transition cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition cursor-pointer"
               title="Insert Math Equation"
             >
               <Sigma className="h-3 w-3" />
@@ -697,10 +687,10 @@ export function PaperEditor({
 
             <button
               onClick={() => setIsTableModalOpen(true)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-zinc-300 bg-[#141416] hover:bg-[#1b1b1e] border border-[#242428] transition cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition cursor-pointer"
               title="Insert Indexed Table with Caption"
             >
-              <TableIcon className="h-3 w-3 text-emerald-400" />
+              <TableIcon className="h-3 w-3 text-emerald-600" />
               <span>Table</span>
             </button>
 
@@ -716,10 +706,10 @@ export function PaperEditor({
                   }
                 }
               }}
-              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-zinc-300 bg-[#141416] hover:bg-[#1b1b1e] border border-[#242428] transition cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition cursor-pointer"
               title="Insert Indexed Figure from Workspace Assets"
             >
-              <ImageIcon className="h-3 w-3 text-sky-400" />
+              <ImageIcon className="h-3 w-3 text-sky-600" />
               <span>Figure</span>
             </button>
           </div>
@@ -727,20 +717,20 @@ export function PaperEditor({
           <div className="flex-1" />
 
           {aiPasteNotice && (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 border border-emerald-500/30 text-[10px] font-mono">
               <Sparkles className="h-3 w-3" />
               AI Markdown Formatted
             </span>
           )}
 
           {/* Overleaf-style Visual / Code Switcher */}
-          <div className="flex items-center bg-[#141416] p-0.5 rounded-md border border-[#242428]">
+          <div className="flex items-center bg-slate-50 p-0.5 rounded-md border border-slate-200">
             <button
               onClick={() => setEditorMode("visual")}
               className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
                 editorMode === "visual"
                   ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-zinc-400 hover:text-white"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Visual Rich-Text Mode (Write Normally)"
             >
@@ -752,7 +742,7 @@ export function PaperEditor({
               className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
                 editorMode === "code"
                   ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-zinc-400 hover:text-white"
+                  : "text-slate-500 hover:text-slate-900"
               }`}
               title="Raw LaTeX Code Mode"
             >
@@ -762,11 +752,11 @@ export function PaperEditor({
           </div>
 
           {/* Undo / Redo */}
-          <div className="flex items-center gap-0.5 bg-[#141416] p-0.5 rounded-md border border-[#242428]">
+          <div className="flex items-center gap-0.5 bg-slate-50 p-0.5 rounded-md border border-slate-200">
             <button
               onClick={() => editor.chain().focus().undo().run()}
               disabled={!editor.can().undo()}
-              className="p-1 rounded text-zinc-400 hover:text-white disabled:opacity-30 transition cursor-pointer"
+              className="p-1 rounded text-slate-500 hover:text-slate-900 disabled:opacity-30 transition cursor-pointer"
               title="Undo"
             >
               <Undo className="h-3 w-3" />
@@ -774,7 +764,7 @@ export function PaperEditor({
             <button
               onClick={() => editor.chain().focus().redo().run()}
               disabled={!editor.can().redo()}
-              className="p-1 rounded text-zinc-400 hover:text-white disabled:opacity-30 transition cursor-pointer"
+              className="p-1 rounded text-slate-500 hover:text-slate-900 disabled:opacity-30 transition cursor-pointer"
               title="Redo"
             >
               <Redo className="h-3 w-3" />
@@ -787,28 +777,28 @@ export function PaperEditor({
       <div className="flex-1 flex overflow-hidden">
         {/* LIVE CHAPTER & PROJECT FILE NAVIGATOR */}
         {isOutlineOpen && (
-          <aside className="w-56 shrink-0 border-r border-[#1f1f23] bg-[#0c0c0e] flex flex-col overflow-y-auto select-none">
-            <div className="p-2 border-b border-[#1f1f23] flex items-center gap-1">
+          <aside className="w-56 shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-y-auto select-none">
+            <div className="p-2 border-b border-slate-200 flex items-center gap-1">
               <button
                 onClick={() => setSidebarTab("outline")}
                 className={`flex-1 flex items-center justify-center gap-1 py-1 rounded text-[11px] font-mono transition cursor-pointer ${
                   sidebarTab === "outline"
-                    ? "bg-[#1c1c22] text-white font-semibold"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-slate-100 text-slate-900 font-semibold"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <BookOpen className="h-3 w-3 text-indigo-400" />
+                <BookOpen className="h-3 w-3 text-indigo-600" />
                 <span>Outline</span>
               </button>
               <button
                 onClick={() => setSidebarTab("files")}
                 className={`flex-1 flex items-center justify-center gap-1 py-1 rounded text-[11px] font-mono transition cursor-pointer ${
                   sidebarTab === "files"
-                    ? "bg-[#1c1c22] text-white font-semibold"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-slate-100 text-slate-900 font-semibold"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
-                <FolderTree className="h-3 w-3 text-emerald-400" />
+                <FolderTree className="h-3 w-3 text-emerald-600" />
                 <span>Files{projectFiles.length > 0 ? ` (${projectFiles.length})` : ""}</span>
               </button>
             </div>
@@ -816,7 +806,7 @@ export function PaperEditor({
             {sidebarTab === "files" ? (
               <div className="p-2 space-y-0.5 flex-1 overflow-y-auto">
                 {projectFiles.length === 0 ? (
-                  <div className="text-[11px] text-zinc-500 p-2 leading-relaxed">
+                  <div className="text-[11px] text-slate-400 p-2 leading-relaxed">
                     Single-file studio mode. Import an Overleaf <strong>.zip</strong> template to browse all chapters, <code>.cls</code>, <code>.bib</code>, and figures here.
                   </div>
                 ) : (
@@ -824,12 +814,12 @@ export function PaperEditor({
                     const isActive = activeFilePath === pf.path;
                     const extColor =
                       pf.kind === "tex"
-                        ? "text-emerald-400"
+                        ? "text-emerald-600"
                         : pf.kind === "bib"
-                        ? "text-amber-400"
+                        ? "text-amber-600"
                         : pf.kind === "style"
                         ? "text-purple-400"
-                        : "text-sky-400";
+                        : "text-sky-600";
                     return (
                       <button
                         key={pf.path}
@@ -841,8 +831,8 @@ export function PaperEditor({
                         }}
                         className={`w-full text-left px-2 py-1.5 rounded-md text-[11px] flex items-center gap-1.5 transition cursor-pointer ${
                           isActive
-                            ? "bg-indigo-500/20 text-white border border-indigo-500/30"
-                            : "text-zinc-300 hover:bg-[#18181c]"
+                            ? "bg-indigo-500/20 text-slate-900 border border-indigo-500/30"
+                            : "text-slate-700 hover:bg-slate-100"
                         }`}
                         title={pf.path}
                       >
@@ -857,7 +847,7 @@ export function PaperEditor({
             /* Headings / Chapters Tree */
             <div className="p-2 space-y-0.5 flex-1 overflow-y-auto">
               {outlineData.headings.length === 0 ? (
-                <div className="text-[11px] text-zinc-500 p-2">
+                <div className="text-[11px] text-slate-400 p-2">
                   No chapters yet. Click <strong>+ New Chapter</strong> to add one.
                 </div>
               ) : (
@@ -865,15 +855,15 @@ export function PaperEditor({
                   <button
                     key={h.id}
                     onClick={() => scrollToHeadingInEditor(h.text)}
-                    className={`w-full text-left px-2 py-1.5 rounded-md text-xs hover:bg-[#18181c] transition flex items-start gap-1.5 cursor-pointer ${
+                    className={`w-full text-left px-2 py-1.5 rounded-md text-xs hover:bg-slate-100 transition flex items-start gap-1.5 cursor-pointer ${
                       h.level === 1
-                        ? "font-semibold text-zinc-100"
+                        ? "font-semibold text-slate-900"
                         : h.level === 2
-                        ? "pl-4 text-zinc-300 text-[11px]"
-                        : "pl-7 text-zinc-400 text-[11px]"
+                        ? "pl-4 text-slate-700 text-[11px]"
+                        : "pl-7 text-slate-500 text-[11px]"
                     }`}
                   >
-                    <span className="font-mono text-[10px] text-indigo-400 shrink-0 mt-0.5">
+                    <span className="font-mono text-[10px] text-indigo-600 shrink-0 mt-0.5">
                       {h.numberLabel}
                     </span>
                     <span className="truncate">{h.text}</span>
@@ -884,7 +874,7 @@ export function PaperEditor({
               {/* Quick + New Chapter button inside outline */}
               <button
                 onClick={() => setIsChapterModalOpen(true)}
-                className="w-full mt-2 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border border-dashed border-[#27272d] hover:border-indigo-500/50 text-zinc-400 hover:text-indigo-300 text-[11px] transition cursor-pointer"
+                className="w-full mt-2 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border border-dashed border-slate-300 hover:border-indigo-500/50 text-slate-500 hover:text-indigo-700 text-[11px] transition cursor-pointer"
               >
                 <Plus className="h-3 w-3" />
                 <span>Add Chapter</span>
@@ -892,16 +882,16 @@ export function PaperEditor({
 
               {/* Indexed Figures Summary */}
               {outlineData.figures.length > 0 && (
-                <div className="pt-4 mt-3 border-t border-[#1f1f23]">
-                  <div className="px-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                <div className="pt-4 mt-3 border-t border-slate-200">
+                  <div className="px-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                     List of Figures ({outlineData.figures.length})
                   </div>
                   {outlineData.figures.map((f, idx) => (
                     <div
                       key={idx}
-                      className="px-2 py-1 text-[11px] text-zinc-400 flex items-center gap-1.5 truncate"
+                      className="px-2 py-1 text-[11px] text-slate-500 flex items-center gap-1.5 truncate"
                     >
-                      <span className="font-mono text-[10px] text-sky-400 shrink-0">
+                      <span className="font-mono text-[10px] text-sky-600 shrink-0">
                         {f.numberLabel}:
                       </span>
                       <span className="truncate">{f.caption}</span>
@@ -912,16 +902,16 @@ export function PaperEditor({
 
               {/* Indexed Tables Summary */}
               {outlineData.tables.length > 0 && (
-                <div className="pt-3 mt-2 border-t border-[#1f1f23]">
-                  <div className="px-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                <div className="pt-3 mt-2 border-t border-slate-200">
+                  <div className="px-2 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                     List of Tables ({outlineData.tables.length})
                   </div>
                   {outlineData.tables.map((t, idx) => (
                     <div
                       key={idx}
-                      className="px-2 py-1 text-[11px] text-zinc-400 flex items-center gap-1.5 truncate"
+                      className="px-2 py-1 text-[11px] text-slate-500 flex items-center gap-1.5 truncate"
                     >
-                      <span className="font-mono text-[10px] text-emerald-400 shrink-0">
+                      <span className="font-mono text-[10px] text-emerald-600 shrink-0">
                         {t.numberLabel}:
                       </span>
                       <span className="truncate">{t.caption}</span>
@@ -936,10 +926,10 @@ export function PaperEditor({
 
         {/* DRAFTING CANVAS (VISUAL OR CODE) */}
         {editorMode === "code" ? (
-          <div className="flex-1 flex flex-col bg-[#09090b] overflow-hidden">
-            <div className="px-4 py-2 border-b border-[#1f1f23] bg-[#0c0c0e] flex items-center justify-between text-xs font-mono text-zinc-400">
+          <div className="flex-1 flex flex-col bg-[#f8fafc] overflow-hidden">
+            <div className="px-4 py-2 border-b border-slate-200 bg-white flex items-center justify-between text-xs font-mono text-slate-500">
               <span>{activeFilePath || "main.tex"}</span>
-              <span className="text-[10px] text-zinc-500">
+              <span className="text-[10px] text-slate-400">
                 Edit LaTeX directly or switch back to Visual
               </span>
             </div>
@@ -947,11 +937,11 @@ export function PaperEditor({
               value={latexCode}
               onChange={(e) => onLatexChange && onLatexChange(e.target.value)}
               spellCheck={false}
-              className="flex-1 w-full bg-[#09090b] text-zinc-200 font-mono text-xs p-5 leading-relaxed outline-none resize-none"
+              className="flex-1 w-full bg-[#f8fafc] text-slate-800 font-mono text-xs p-5 leading-relaxed outline-none resize-none"
             />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto bg-[#09090b] p-4 sm:p-8 flex justify-center">
+          <div className="flex-1 overflow-y-auto bg-[#f8fafc] p-4 sm:p-8 flex justify-center">
             <div className="max-w-3xl w-full paper-canvas rounded-xl min-h-[850px]">
               <EditorContent editor={editor} />
             </div>
@@ -961,20 +951,20 @@ export function PaperEditor({
 
       {/* + NEW CHAPTER MODAL */}
       {isChapterModalOpen && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-[#121214] border border-[#242428] rounded-xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#1f1f23]">
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <div className="h-6 w-6 rounded bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <div className="h-6 w-6 rounded bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-600">
                   <FileText className="h-3.5 w-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-white">
+                <h3 className="text-sm font-bold text-slate-900">
                   Add Chapter {outlineData.totalChapters + 1}
                 </h3>
               </div>
               <button
                 onClick={() => setIsChapterModalOpen(false)}
-                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#18181b]"
+                className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -982,7 +972,7 @@ export function PaperEditor({
 
             <div className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Chapter Title
                 </label>
                 <input
@@ -994,15 +984,15 @@ export function PaperEditor({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleAddChapter();
                   }}
-                  className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                 />
-                <p className="text-[11px] text-zinc-500 mt-1">
+                <p className="text-[11px] text-slate-400 mt-1">
                   No need to type &quot;Chapter {outlineData.totalChapters + 1}&quot; — Texy numbers it and adds it to the Table of Contents automatically.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   First Sub-Chapter / Section ({outlineData.totalChapters + 1}.1) — Optional
                 </label>
                 <input
@@ -1013,20 +1003,20 @@ export function PaperEditor({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleAddChapter();
                   }}
-                  className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#1f1f23]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   onClick={() => setIsChapterModalOpen(false)}
-                  className="px-3 py-1.5 text-xs rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181b] transition cursor-pointer"
+                  className="px-3 py-1.5 text-xs rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleAddChapter}
-                  className="px-3.5 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition cursor-pointer"
                 >
                   Create Chapter
                 </button>
@@ -1038,18 +1028,18 @@ export function PaperEditor({
 
       {/* INSERT CAPTIONED TABLE MODAL */}
       {isTableModalOpen && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-[#121214] border border-[#242428] rounded-xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#1f1f23]">
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <div className="h-6 w-6 rounded bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <div className="h-6 w-6 rounded bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600">
                   <TableIcon className="h-3.5 w-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-white">Insert Indexed Table</h3>
+                <h3 className="text-sm font-bold text-slate-900">Insert Indexed Table</h3>
               </div>
               <button
                 onClick={() => setIsTableModalOpen(false)}
-                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#18181b]"
+                className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1057,7 +1047,7 @@ export function PaperEditor({
 
             <div className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Table Caption (Indexed in List of Tables)
                 </label>
                 <input
@@ -1069,13 +1059,13 @@ export function PaperEditor({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleInsertCaptionedTable();
                   }}
-                  className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Rows
                   </label>
                   <input
@@ -1084,11 +1074,11 @@ export function PaperEditor({
                     max={20}
                     value={tableRows}
                     onChange={(e) => setTableRows(Number(e.target.value) || 3)}
-                    className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-1.5 text-xs text-white"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Columns
                   </label>
                   <input
@@ -1097,21 +1087,21 @@ export function PaperEditor({
                     max={10}
                     value={tableCols}
                     onChange={(e) => setTableCols(Number(e.target.value) || 3)}
-                    className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-1.5 text-xs text-white"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#1f1f23]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   onClick={() => setIsTableModalOpen(false)}
-                  className="px-3 py-1.5 text-xs rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181b] transition cursor-pointer"
+                  className="px-3 py-1.5 text-xs rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleInsertCaptionedTable}
-                  className="px-3.5 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition cursor-pointer"
                 >
                   Insert Table
                 </button>
@@ -1123,18 +1113,18 @@ export function PaperEditor({
 
       {/* MATH FORMULA MODAL */}
       {isMathModalOpen && (
-        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
-          <div className="bg-[#121214] border border-[#242428] rounded-xl max-w-lg w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-[#1f1f23]">
+        <div className="fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <div className="h-6 w-6 rounded bg-[#1e1b13] border border-[#3b3420] flex items-center justify-center text-amber-400">
+                <div className="h-6 w-6 rounded bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
                   <Sigma className="h-3.5 w-3.5" />
                 </div>
-                <h3 className="text-sm font-bold text-white">Insert Academic Formula</h3>
+                <h3 className="text-sm font-bold text-slate-900">Insert Academic Formula</h3>
               </div>
               <button
                 onClick={() => setIsMathModalOpen(false)}
-                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#18181b]"
+                className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1142,7 +1132,7 @@ export function PaperEditor({
 
             <div className="space-y-4 mt-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 font-mono">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-mono">
                   LaTeX Math Expression
                 </label>
                 <input
@@ -1154,16 +1144,16 @@ export function PaperEditor({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") handleInsertMath();
                   }}
-                  className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs font-mono text-amber-300 focus:outline-none focus:border-zinc-500"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono text-amber-700 focus:outline-none focus:border-zinc-500"
                 />
               </div>
 
               {/* LIVE PREVIEW BOX */}
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-1">
+                <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-1">
                   Formula Preview
                 </span>
-                <div className="p-4 rounded-lg bg-[#0c0c0e] border border-[#242428] min-h-[60px] flex items-center justify-center overflow-x-auto text-white">
+                <div className="p-4 rounded-lg bg-white border border-slate-200 min-h-[60px] flex items-center justify-center overflow-x-auto text-slate-900">
                   {mathInput.trim() ? (
                     <div
                       dangerouslySetInnerHTML={{ __html: renderedMathHtml }}
@@ -1179,7 +1169,7 @@ export function PaperEditor({
 
               {/* Mode switch */}
               <div className="flex items-center gap-6 text-xs pt-1">
-                <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
                   <input
                     type="radio"
                     name="mathType"
@@ -1189,7 +1179,7 @@ export function PaperEditor({
                   />
                   <span>Inline formula ($...$)</span>
                 </label>
-                <label className="flex items-center gap-2 text-zinc-300 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-700 cursor-pointer">
                   <input
                     type="radio"
                     name="mathType"
@@ -1201,10 +1191,10 @@ export function PaperEditor({
                 </label>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#1f1f23]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   onClick={() => setIsMathModalOpen(false)}
-                  className="px-3 py-1.5 text-xs rounded-lg text-zinc-400 hover:text-white hover:bg-[#18181b] transition cursor-pointer"
+                  className="px-3 py-1.5 text-xs rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>

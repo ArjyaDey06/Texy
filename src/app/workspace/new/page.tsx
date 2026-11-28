@@ -41,25 +41,25 @@ export default function NewWorkspacePage() {
 
   if (loading) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-[#09090b] text-white">
-        <Loader2 className="h-6 w-6 animate-spin text-zinc-400" />
+      <div className="h-screen w-full flex items-center justify-center bg-[#f8fafc] text-slate-900">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#09090b] p-6 text-zinc-100 font-sans selection:bg-indigo-600/30">
-      <div className="max-w-md w-full rounded-xl bg-[#121214] p-7 border border-[#222226] shadow-xl">
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#f8fafc] p-6 text-slate-900 font-sans selection:bg-indigo-100">
+      <div className="max-w-md w-full rounded-xl bg-white p-7 border border-slate-200 shadow-lg">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-9 w-9 rounded-lg bg-[#18181b] border border-[#27272a] text-zinc-200 flex items-center justify-center">
+          <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center">
             <Building2 className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="text-base font-bold text-white tracking-tight">
+            <h1 className="text-base font-bold text-slate-900 tracking-tight">
               Create Research Workspace
             </h1>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Workspaces organize your research group, active papers, and team members.
             </p>
           </div>
@@ -67,7 +67,7 @@ export default function NewWorkspacePage() {
 
         {/* Quick Suggestions */}
         <div className="mb-5">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block mb-2">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block mb-2">
             Suggested Names
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -78,9 +78,9 @@ export default function NewWorkspacePage() {
                   key={sug.title}
                   type="button"
                   onClick={() => setName(sug.title)}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-[#18181b] hover:bg-[#202024] text-zinc-300 border border-[#27272a] transition cursor-pointer"
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
                 >
-                  <Icon className="h-3 w-3 text-zinc-400" />
+                  <Icon className="h-3 w-3 text-slate-500" />
                   <span>{sug.title}</span>
                 </button>
               );
@@ -91,8 +91,8 @@ export default function NewWorkspacePage() {
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
-              Workspace Name <span className="text-indigo-400">*</span>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Workspace Name <span className="text-indigo-600">*</span>
             </label>
             <input
               type="text"
@@ -100,12 +100,12 @@ export default function NewWorkspacePage() {
               placeholder="e.g. Cancer Biomarker Lab"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500"
+              className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Description (Optional)
             </label>
             <textarea
@@ -113,7 +113,7 @@ export default function NewWorkspacePage() {
               placeholder="Primary research goals, publications in progress..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 resize-none"
+              className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none"
             />
           </div>
 
@@ -121,7 +121,7 @@ export default function NewWorkspacePage() {
             <button
               type="submit"
               disabled={isSubmitting || !name.trim()}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

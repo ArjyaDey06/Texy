@@ -23,6 +23,7 @@ interface CustomPdfViewerProps {
   paperTitle?: string;
   isCompiling?: boolean;
   onCompile?: () => void;
+  leftControls?: React.ReactNode;
 }
 
 // Dynamically load PDF.js from CDN (cdnjs or unpkg) with fallback
@@ -86,6 +87,7 @@ export function CustomPdfViewer({
   paperTitle = "Document",
   isCompiling = false,
   onCompile,
+  leftControls,
 }: CustomPdfViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,7 @@ export function CustomPdfViewer({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
   const [fitMode, setFitMode] = useState<"custom" | "width" | "page">("width");
-  const [showThumbnails, setShowThumbnails] = useState<boolean>(true);
+  const [showThumbnails, setShowThumbnails] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -368,10 +370,10 @@ export function CustomPdfViewer({
 
   if (isHtml) {
     return (
-      <div className="w-full h-full bg-[#0c0c0e] relative overflow-hidden">
+      <div className="w-full h-full bg-white relative overflow-hidden">
         <iframe
           src={pdfUrl}
-          className="w-full h-full border-none bg-[#0c0c0e]"
+          className="w-full h-full border-none bg-white"
           title="Academic Document Preview"
         />
       </div>
@@ -381,61 +383,46 @@ export function CustomPdfViewer({
   return (
     <div
       ref={containerRef}
-      className="flex flex-col h-full w-full bg-[#0a0a0c] select-none text-zinc-300 font-sans overflow-hidden"
+      className="flex flex-col h-full w-full bg-slate-100 select-none text-slate-700 font-sans overflow-hidden"
     >
-      {/* 1. OVERLEAF-STYLE SLICK TOOLBAR */}
-      <div className="h-10 px-3 bg-[#111114] border-b border-[#202024] flex items-center justify-between shrink-0 z-20 text-xs">
-        {/* Left: Thumbnail Drawer Toggle & Page Nav */}
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setShowThumbnails(!showThumbnails)}
-            className={`p-1.5 rounded transition cursor-pointer ${
-              showThumbnails
-                ? "bg-[#222228] text-white"
-                : "text-zinc-400 hover:text-white hover:bg-[#1a1a1e]"
-            }`}
-            title={showThumbnails ? "Hide Thumbnails" : "Show Thumbnails"}
-          >
-            {showThumbnails ? (
-              <PanelLeftClose className="h-4 w-4" />
-            ) : (
-              <PanelLeft className="h-4 w-4" />
-            )}
-          </button>
+      {/* SINGLE UNIFIED RIGHT-PANE TOOLBAR */}
+      <div className="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 z-20 text-xs gap-2">
+        {/* Left: Recompile, Logs badge, Download, New Tab */}
+        <div className="flex items-center gap-1.5 min-w-0">
+          {leftControls}
+        </div>
 
-          <div className="h-3.5 w-[1px] bg-[#27272c] mx-1" />
-
-          {/* Page Jumper */}
+        {/* Right: Page Nav & Zoom Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => scrollToPage(Math.max(currentPage - 1, 1))}
             disabled={currentPage <= 1}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+            className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
             title="Previous Page"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#18181c] border border-[#27272c] text-xs font-mono text-zinc-200">
+          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] font-mono text-slate-800">
             <span>{currentPage}</span>
-            <span className="text-zinc-500">/</span>
-            <span className="text-zinc-400">{numPages || 1}</span>
+            <span className="text-slate-400">/</span>
+            <span className="text-slate-500">{numPages || 1}</span>
           </div>
 
           <button
             onClick={() => scrollToPage(Math.min(currentPage + 1, numPages))}
             disabled={currentPage >= numPages}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+            className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
             title="Next Page"
           >
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
-        </div>
 
-        {/* Center: Sleek Zoom Controls */}
-        <div className="flex items-center gap-1 bg-[#18181c] p-0.5 rounded-md border border-[#27272c]">
+          <div className="h-3.5 w-[1px] bg-slate-200 mx-0.5" />
+
           <button
             onClick={handleZoomOut}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#222228] transition cursor-pointer"
+            className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
             title="Zoom Out (-)"
           >
             <ZoomOut className="h-3.5 w-3.5" />
@@ -444,84 +431,24 @@ export function CustomPdfViewer({
           <select
             value={fitMode === "custom" ? scale.toString() : fitMode}
             onChange={(e) => handleZoomSelect(e.target.value)}
-            className="bg-transparent text-xs text-zinc-200 font-mono px-1 py-0.5 outline-none cursor-pointer border-none"
+            className="bg-transparent text-[11px] text-slate-700 font-mono px-1 py-0.5 outline-none cursor-pointer border-none"
           >
-            <option value="width" className="bg-[#18181c] text-white">
-              Fit Width
-            </option>
-            <option value="page" className="bg-[#18181c] text-white">
-              Fit Page
-            </option>
-            <option value="0.5" className="bg-[#18181c] text-white">
-              50%
-            </option>
-            <option value="0.75" className="bg-[#18181c] text-white">
-              75%
-            </option>
-            <option value="1.0" className="bg-[#18181c] text-white">
-              100%
-            </option>
-            <option value="1.25" className="bg-[#18181c] text-white">
-              125%
-            </option>
-            <option value="1.5" className="bg-[#18181c] text-white">
-              150%
-            </option>
-            <option value="2.0" className="bg-[#18181c] text-white">
-              200%
-            </option>
+            <option value="width">Fit</option>
+            <option value="page">Page</option>
+            <option value="0.5">50%</option>
+            <option value="0.75">75%</option>
+            <option value="1.0">100%</option>
+            <option value="1.25">125%</option>
+            <option value="1.5">150%</option>
+            <option value="2.0">200%</option>
           </select>
 
           <button
             onClick={handleZoomIn}
-            className="p-1 rounded text-zinc-400 hover:text-white hover:bg-[#222228] transition cursor-pointer"
+            className="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
             title="Zoom In (+)"
           >
             <ZoomIn className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        {/* Right: Actions (Print, Download, Fullscreen) */}
-        <div className="flex items-center gap-1.5">
-          {onCompile && (
-            <button
-              onClick={onCompile}
-              disabled={isCompiling}
-              className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] transition cursor-pointer disabled:opacity-50"
-              title="Recompile Document"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isCompiling ? "animate-spin text-indigo-400" : ""}`} />
-            </button>
-          )}
-
-          <button
-            onClick={handlePrint}
-            className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] transition cursor-pointer"
-            title="Print PDF"
-          >
-            <Printer className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            onClick={handleDownload}
-            className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] transition cursor-pointer"
-            title="Download PDF"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
-
-          <div className="h-3.5 w-[1px] bg-[#27272c] mx-0.5" />
-
-          <button
-            onClick={toggleFullscreen}
-            className="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1e] transition cursor-pointer"
-            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Preview"}
-          >
-            {isFullscreen ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
           </button>
         </div>
       </div>
@@ -530,8 +457,8 @@ export function CustomPdfViewer({
       <div className="flex-1 flex overflow-hidden relative">
         {/* COLLAPSIBLE THUMBNAIL SIDEBAR */}
         {showThumbnails && numPages > 0 && (
-          <aside className="w-44 bg-[#0d0d10] border-r border-[#1f1f23] flex flex-col shrink-0 select-none overflow-y-auto p-3 gap-3.5 scrollbar-thin">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1">
+          <aside className="w-40 bg-white border-r border-slate-200 flex flex-col shrink-0 select-none overflow-y-auto p-3 gap-3">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1">
               Pages ({numPages})
             </div>
             {Array.from({ length: numPages }, (_, i) => i + 1).map((pageNum) => (
@@ -540,11 +467,11 @@ export function CustomPdfViewer({
                 onClick={() => scrollToPage(pageNum)}
                 className={`group flex flex-col items-center gap-1.5 p-1.5 rounded-md transition cursor-pointer text-left ${
                   currentPage === pageNum
-                    ? "bg-indigo-600/15 ring-2 ring-indigo-500 shadow-md"
-                    : "hover:bg-[#16161a]"
+                    ? "bg-indigo-50 ring-2 ring-indigo-500"
+                    : "hover:bg-slate-50"
                 }`}
               >
-                <div className="bg-white rounded-[2px] shadow-sm overflow-hidden border border-zinc-300">
+                <div className="bg-white rounded-[2px] shadow-xs overflow-hidden border border-slate-200">
                   <canvas
                     ref={(el) => {
                       if (el) thumbCanvasRefs.current.set(pageNum, el);
@@ -556,8 +483,8 @@ export function CustomPdfViewer({
                 <span
                   className={`text-[11px] font-mono ${
                     currentPage === pageNum
-                      ? "text-indigo-400 font-semibold"
-                      : "text-zinc-400 group-hover:text-zinc-200"
+                      ? "text-indigo-600 font-semibold"
+                      : "text-slate-500 group-hover:text-slate-800"
                   }`}
                 >
                   Page {pageNum}
@@ -570,21 +497,21 @@ export function CustomPdfViewer({
         {/* MAIN CONTINUOUS PAGES VIEWPORT */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 overflow-auto bg-[#141418] flex flex-col items-center py-8 px-4 gap-8 scroll-smooth"
+          className="flex-1 overflow-auto bg-slate-100 flex flex-col items-center py-6 px-4 gap-6 scroll-smooth"
         >
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400">
-              <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
-              <div className="text-xs font-medium">Rendering publication pages...</div>
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-500">
+              <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
+              <div className="text-xs font-medium">Rendering pages...</div>
             </div>
           ) : loadError ? (
-            <div className="flex flex-col items-center justify-center h-full gap-3 text-zinc-400 max-w-md text-center p-6 bg-[#16161a] rounded-lg border border-[#27272c] my-auto">
-              <FileText className="h-10 w-10 text-rose-400" />
-              <div className="text-sm font-semibold text-white">Preview Rendering Error</div>
-              <div className="text-xs text-zinc-400">{loadError}</div>
+            <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-600 max-w-md text-center p-6 bg-white rounded-xl border border-slate-200 shadow-xs my-auto">
+              <FileText className="h-9 w-9 text-rose-500" />
+              <div className="text-sm font-semibold text-slate-900">Preview Rendering Error</div>
+              <div className="text-xs text-slate-500">{loadError}</div>
               <button
                 onClick={handleDownload}
-                className="mt-2 px-3 py-1.5 text-xs rounded bg-white text-zinc-950 font-medium hover:bg-zinc-200 cursor-pointer"
+                className="mt-2 px-3 py-1.5 text-xs rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 cursor-pointer"
               >
                 Download PDF Direct
               </button>
@@ -598,10 +525,10 @@ export function CustomPdfViewer({
                   else pageRefs.current.delete(pageNum);
                 }}
                 id={`pdf-page-${pageNum}`}
-                className="relative bg-white shadow-[0_12px_40px_rgba(0,0,0,0.65)] rounded-[2px] transition-transform duration-150 border border-zinc-200/40"
+                className="relative bg-white shadow-md rounded-[2px] transition-transform duration-150 border border-slate-200"
               >
                 {/* Page Number Corner Badge */}
-                <div className="absolute -top-3.5 right-0 text-[10px] font-mono text-zinc-400 bg-[#0e0e12] border border-[#24242a] px-2 py-0.5 rounded-full select-none shadow">
+                <div className="absolute -top-3 right-2 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full select-none shadow-xs">
                   Page {pageNum} of {numPages}
                 </div>
 

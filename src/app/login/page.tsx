@@ -32,22 +32,22 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-[#09090b] text-zinc-100 font-sans selection:bg-indigo-600/30">
+    <div className="min-h-screen w-full flex flex-col justify-between bg-[#f8fafc] text-slate-900 font-sans selection:bg-indigo-100">
       {/* TOP HEADER */}
-      <header className="h-16 px-6 md:px-12 flex items-center justify-between border-b border-[#1f1f23] bg-[#0c0c0e]">
+      <header className="h-16 px-6 md:px-12 flex items-center justify-between border-b border-slate-200 bg-white">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-zinc-100 flex items-center justify-center font-bold text-zinc-950 text-sm shadow-sm">
+          <div className="h-8 w-8 rounded-lg bg-slate-900 flex items-center justify-center font-bold text-white text-sm shadow-sm">
             T
           </div>
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm tracking-tight text-white">Texy</span>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#18181b] text-zinc-400 border border-[#27272a]">
+            <span className="font-semibold text-sm tracking-tight text-slate-900">Texy</span>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
               Research Platform
             </span>
           </div>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 font-mono text-[11px] text-zinc-400">
+        <div className="hidden sm:flex items-center gap-2 font-mono text-[11px] text-slate-500">
           <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
           <span>Deterministic LaTeX Engine</span>
         </div>
@@ -56,34 +56,34 @@ export default function LoginPage() {
       {/* HERO & AUTH */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-16 max-w-4xl mx-auto w-full text-center">
         {/* Release Tag */}
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#141416] border border-[#242428] text-xs text-zinc-300 mb-8">
-          <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs text-slate-700 shadow-xs mb-8">
+          <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
           <span>The Collaborative Paper Workspace</span>
-          <span className="text-zinc-600">|</span>
-          <span className="text-zinc-400 font-mono">No raw .tex required</span>
+          <span className="text-slate-300">|</span>
+          <span className="text-slate-500 font-mono">No raw .tex required</span>
         </div>
 
         {/* Title */}
-        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white max-w-2xl leading-[1.15]">
+        <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 max-w-2xl leading-[1.15]">
           Write research papers simply. <br />
-          <span className="text-zinc-400">Compile publication LaTeX instantly.</span>
+          <span className="text-slate-500">Compile publication LaTeX instantly.</span>
         </h1>
 
-        <p className="mt-4 text-sm sm:text-base text-zinc-400 max-w-xl leading-relaxed">
-          A high-performance workspace for academic research teams. Write naturally in rich-text with live team collaboration, automatic deterministic LaTeX generation, and instant split PDF preview.
+        <p className="mt-4 text-sm sm:text-base text-slate-600 max-w-xl leading-relaxed">
+          A clean workspace for academic research teams. Write naturally in rich-text or paste from AI, import Overleaf .zip templates, and compile publication-ready PDFs.
         </p>
 
         {/* AUTH BOX */}
-        <div className="mt-10 w-full max-w-sm p-6 rounded-xl bg-[#121214] border border-[#222226] shadow-xl text-left">
+        <div className="mt-10 w-full max-w-sm p-6 rounded-xl bg-white border border-slate-200 shadow-lg text-left">
           <div className="mb-5">
-            <h2 className="text-sm font-semibold text-white">Sign In to Texy</h2>
-            <p className="text-xs text-zinc-400 mt-0.5">Access your research workspaces and drafts.</p>
+            <h2 className="text-sm font-semibold text-slate-900">Sign In to Texy</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Access your research workspaces and drafts.</p>
           </div>
 
           <button
             onClick={() => signInWithGoogle()}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50 cursor-pointer"
           >
             <svg className="h-4 w-4 shrink-0" width="16" height="16" viewBox="0 0 24 24">
               <path
@@ -106,7 +106,7 @@ export default function LoginPage() {
             <span>Continue with Google</span>
           </button>
 
-          <div className="mt-4 pt-4 border-t border-[#1f1f23] flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+          <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-mono">
             <span>Secure Firebase Auth</span>
             <span>Google Workspace</span>
           </div>
@@ -114,40 +114,40 @@ export default function LoginPage() {
 
         {/* 3 VALUE CARDS */}
         <div className="mt-14 grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-3xl text-left">
-          <div className="p-4 rounded-xl bg-[#111113] border border-[#202024]">
-            <div className="h-7 w-7 rounded-md bg-[#1a1a1e] border border-[#2a2a30] flex items-center justify-center text-zinc-300 mb-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
+            <div className="h-7 w-7 rounded-md bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mb-3">
               <FileText className="h-3.5 w-3.5" />
             </div>
-            <h3 className="text-xs font-semibold text-white">Rich-Text Paper Studio</h3>
-            <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
+            <h3 className="text-xs font-semibold text-slate-900">Rich-Text Paper Studio</h3>
+            <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
               Format sections, academic math (KaTeX), tables, and asset figures with Google Docs fluidity.
             </p>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#111113] border border-[#202024]">
-            <div className="h-7 w-7 rounded-md bg-[#1a1a1e] border border-[#2a2a30] flex items-center justify-center text-zinc-300 mb-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
+            <div className="h-7 w-7 rounded-md bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 mb-3">
               <Code2 className="h-3.5 w-3.5" />
             </div>
-            <h3 className="text-xs font-semibold text-white">Deterministic Serializer</h3>
-            <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
-              Converts structured document AST directly into valid LaTeX templates without LLMs or formatting bugs.
+            <h3 className="text-xs font-semibold text-slate-900">Deterministic Serializer</h3>
+            <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+              Converts structured document AST directly into valid LaTeX templates without formatting bugs.
             </p>
           </div>
 
-          <div className="p-4 rounded-xl bg-[#111113] border border-[#202024]">
-            <div className="h-7 w-7 rounded-md bg-[#1a1a1e] border border-[#2a2a30] flex items-center justify-center text-zinc-300 mb-3">
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
+            <div className="h-7 w-7 rounded-md bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 mb-3">
               <Eye className="h-3.5 w-3.5" />
             </div>
-            <h3 className="text-xs font-semibold text-white">Live PDF Studio</h3>
-            <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">
-              Split-pane live compiled PDF preview with single-click PDF download and raw .tex source export.
+            <h3 className="text-xs font-semibold text-slate-900">Live PDF Studio</h3>
+            <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+              Split-pane live compiled PDF preview with single-click PDF download and .zip export.
             </p>
           </div>
         </div>
       </main>
 
       {/* FOOTER */}
-      <footer className="h-14 px-6 md:px-12 flex items-center justify-between border-t border-[#1f1f23] bg-[#0c0c0e] text-xs text-zinc-500 font-mono">
+      <footer className="h-14 px-6 md:px-12 flex items-center justify-between border-t border-slate-200 bg-white text-xs text-slate-500 font-mono">
         <span>Texy &mdash; Collaborative Research Paper Platform</span>
         <span>Author: Arjya Dey</span>
       </footer>

@@ -45,7 +45,11 @@ service cloud.firestore {
     // Workspaces
     match /workspaces/{workspaceId} {
       allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow read: if isWorkspaceMember(workspaceId);
+      // Direct resource.data check so Firestore list queries (where ownerId == uid) succeed
+      allow read: if isSignedIn() && (
+        resource.data.ownerId == request.auth.uid ||
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid))
+      );
       allow update: if canAdminWorkspace(workspaceId);
       allow delete: if isWorkspaceOwner(workspaceId);
 

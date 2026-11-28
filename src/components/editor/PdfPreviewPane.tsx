@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import { CustomPdfViewer } from "./CustomPdfViewer";
 import { authFetch } from "@/lib/authFetch";
 import {
@@ -8,16 +8,8 @@ import {
   Download,
   Code,
   FileText,
-  AlertTriangle,
-  CheckCircle2,
   ExternalLink,
-  Copy,
-  Check,
   Terminal,
-  RotateCcw,
-  Edit3,
-  Printer,
-  ChevronDown,
   FolderArchive,
 } from "lucide-react";
 
@@ -37,22 +29,15 @@ interface PdfPreviewPaneProps {
 
 export function PdfPreviewPane({
   pdfUrl,
-  latexCode,
   isCompiling,
   onCompile,
   paperTitle,
   paperId,
   compileLogs,
   compileStats,
-  onLatexChange,
-  onResetLatex,
-  isCustomLatex = false,
 }: PdfPreviewPaneProps) {
-  const [activeTab, setActiveTab] = useState<"preview" | "latex">("preview");
-  const [hasCopied, setHasCopied] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const handleAuthenticatedDownload = async (
     format: "pdf" | "tex" | "zip",
@@ -83,346 +68,146 @@ export function PdfPreviewPane({
     }
   };
 
-  const handlePrint = () => {
-    if (iframeRef.current && iframeRef.current.contentWindow) {
-      try {
-        iframeRef.current.contentWindow.focus();
-        iframeRef.current.contentWindow.print();
-        return;
-      } catch (err) {
-        console.error("Iframe print error:", err);
-      }
-    }
-    if (pdfUrl) {
-      window.open(pdfUrl, "_blank");
-    }
-  };
+  const actionControls = (
+    <div className="flex items-center gap-1.5">
+      <button
+        onClick={onCompile}
+        disabled={isCompiling}
+        className="flex items-center gap-1.5 px-3 py-1 text-xs rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+        title="Recompile PDF"
+      >
+        <RefreshCw className={`h-3 w-3 ${isCompiling ? "animate-spin" : ""}`} />
+        <span>Recompile</span>
+      </button>
 
-  const handleCopyLatex = () => {
-    navigator.clipboard.writeText(latexCode);
-    setHasCopied(true);
-    setTimeout(() => setHasCopied(false), 2000);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const target = e.currentTarget;
-      const start = target.selectionStart;
-      const end = target.selectionEnd;
-      const value = target.value;
-      const newValue = value.substring(0, start) + "  " + value.substring(end);
-      if (onLatexChange) {
-        onLatexChange(newValue);
-      }
-      setTimeout(() => {
-        target.selectionStart = target.selectionEnd = start + 2;
-      }, 0);
-    }
-  };
-
-  const lineCount = latexCode ? latexCode.split("\n").length : 0;
-
-  return (
-    <div className="flex flex-col h-full bg-[#09090b] border-l border-[#1f1f23]">
-      {/* PREVIEW TOP BAR */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-[#1f1f23] bg-[#0c0c0e] select-none z-10">
-        {/* Tab Switcher */}
-        <div className="flex items-center gap-0.5 bg-[#141416] p-0.5 rounded-md border border-[#242428]">
-          <button
-            onClick={() => setActiveTab("preview")}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition cursor-pointer ${
-              activeTab === "preview"
-                ? "bg-[#25252b] text-white font-medium"
-                : "text-zinc-400 hover:text-white"
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>PDF Preview</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("latex")}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition cursor-pointer ${
-              activeTab === "latex"
-                ? "bg-[#25252b] text-white font-medium"
-                : "text-zinc-400 hover:text-white"
-            }`}
-          >
-            <Code className="h-3.5 w-3.5" />
-            <span>LaTeX (.tex)</span>
-            {lineCount > 0 && (
-              <span className="text-[10px] px-1 rounded bg-[#18181b] text-zinc-400 font-mono">
-                {lineCount}L
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Status & Actions */}
-        <div className="flex items-center gap-2">
-          {/* Status badge */}
-          <div className="hidden sm:flex items-center gap-1.5 text-xs mr-1 font-mono">
-            {isCompiling ? (
-              <span className="flex items-center gap-1.5 text-amber-400 bg-[#1e1b13] px-2 py-0.5 rounded border border-[#3b3420]">
-                <RefreshCw className="h-3 w-3 animate-spin" />
-                <span>Compiling...</span>
-              </span>
-            ) : pdfUrl ? (
-              <span className="flex items-center gap-1.5 text-emerald-400 bg-[#111e15] px-2 py-0.5 rounded border border-[#1e3b26]">
-                <CheckCircle2 className="h-3 w-3" />
-                <span>Ready</span>
-              </span>
-            ) : null}
-          </div>
-
-          {/* Recompile Button (Overleaf-style green) */}
-          <button
-            onClick={onCompile}
-            disabled={isCompiling}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-            title="Recompile PDF"
-          >
-            <RefreshCw className={`h-3 w-3 ${isCompiling ? "animate-spin" : ""}`} />
-            <span>Recompile</span>
-          </button>
-
-          {/* Overleaf-style Error / Warning Log Badge */}
+      {compileLogs && (
+        <button
+          onClick={() => setShowLogs((prev) => !prev)}
+          className={`relative p-1.5 rounded-md border cursor-pointer transition ${
+            compileStats && compileStats.errors > 0
+              ? "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
+              : showLogs
+              ? "bg-slate-100 text-slate-900 border-slate-300"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+          title="Toggle Compiler Logs"
+        >
+          <Terminal className="h-3.5 w-3.5" />
           {compileStats && (compileStats.errors > 0 || compileStats.warnings > 0) && (
-            <button
-              onClick={() => setShowLogs((prev) => !prev)}
-              className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono border cursor-pointer transition ${
-                compileStats.errors > 0
-                  ? "bg-red-500/15 text-red-300 border-red-500/30"
-                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+            <span
+              className={`absolute -top-1.5 -right-1.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center text-white ${
+                compileStats.errors > 0 ? "bg-red-600" : "bg-amber-500"
               }`}
-              title="View compiler errors & warnings"
             >
-              <AlertTriangle className="h-3 w-3" />
-              <span>{compileStats.errors > 0 ? compileStats.errors : compileStats.warnings}</span>
-            </button>
+              {compileStats.errors > 0 ? compileStats.errors : compileStats.warnings}
+            </span>
           )}
+        </button>
+      )}
 
-          {/* Actions: Print & Download Menu */}
-          {activeTab === "latex" ? (
-            <div className="flex items-center gap-1.5">
+      {/* Download Icon Dropdown (.pdf, .tex, .zip) */}
+      <div className="relative">
+        <button
+          onClick={() => setDownloadOpen(!downloadOpen)}
+          disabled={!pdfUrl || isCompiling}
+          className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer disabled:opacity-40"
+          title="Download PDF, .tex, or .zip"
+        >
+          <Download className="h-3.5 w-3.5" />
+        </button>
+
+        {downloadOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setDownloadOpen(false)}
+            />
+            <div className="absolute left-0 mt-1.5 w-52 rounded-lg bg-white border border-slate-200 shadow-xl py-1 z-50 text-xs font-sans">
               <button
-                onClick={handleCopyLatex}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md border border-[#27272a] bg-[#141416] hover:bg-[#1c1c20] text-zinc-300 font-medium transition cursor-pointer"
-                title="Copy LaTeX Source"
+                onClick={() => handleAuthenticatedDownload("pdf", "pdf")}
+                className="w-full px-3 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer transition"
               >
-                {hasCopied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy TeX</span>
-                  </>
-                )}
+                <FileText className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                <span className="font-medium text-slate-900">Download PDF (.pdf)</span>
               </button>
 
               <button
                 onClick={() => handleAuthenticatedDownload("tex", "tex")}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md border border-[#27272a] bg-[#141416] hover:bg-[#1c1c20] text-zinc-300 font-medium transition cursor-pointer"
-                title="Download .tex Source"
+                className="w-full px-3 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer transition"
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>Export .tex</span>
+                <Code className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span className="font-medium text-slate-900">Download LaTeX (.tex)</span>
               </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              {/* Print / Save PDF direct button */}
+
               <button
-                onClick={handlePrint}
-                disabled={!pdfUrl || isCompiling}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md border border-[#27272a] bg-[#141416] hover:bg-[#1c1c20] text-zinc-200 font-medium transition cursor-pointer disabled:opacity-40"
-                title="Print or Save as PDF (A4 Segregated Pages)"
+                onClick={() => handleAuthenticatedDownload("zip", "zip")}
+                className="w-full px-3 py-2 text-left hover:bg-slate-50 text-slate-800 flex items-center gap-2.5 cursor-pointer transition"
               >
-                <Printer className="h-3.5 w-3.5 text-indigo-400" />
-                <span className="hidden sm:inline">Print / Save PDF</span>
+                <FolderArchive className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                <span className="font-medium text-slate-900">Export Overleaf (.zip)</span>
               </button>
-
-              {/* Download Dropdown */}
-              <div className="relative">
-                <button
-                  onClick={() => setDownloadOpen(!downloadOpen)}
-                  disabled={!pdfUrl || isCompiling}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold shadow-sm transition active:scale-[0.98] cursor-pointer disabled:opacity-50"
-                  title="Download Document"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Download</span>
-                  <ChevronDown className="h-3 w-3 text-zinc-500" />
-                </button>
-
-                {downloadOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setDownloadOpen(false)}
-                    />
-                    <div className="absolute right-0 mt-1.5 w-56 rounded-lg bg-[#141416] border border-[#27272a] shadow-2xl py-1.5 z-50 text-xs font-sans">
-                      <button
-                        onClick={() => handleAuthenticatedDownload("pdf", "pdf")}
-                        className="w-full px-3 py-2 text-left hover:bg-[#1c1c20] text-zinc-200 flex items-center gap-2.5 cursor-pointer transition"
-                      >
-                        <FileText className="h-4 w-4 text-indigo-400 shrink-0" />
-                        <div>
-                          <div className="font-medium text-white">Download PDF (.pdf)</div>
-                          <div className="text-[10px] text-zinc-400">Compiled publication PDF</div>
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleAuthenticatedDownload("tex", "tex")}
-                        className="w-full px-3 py-2 text-left hover:bg-[#1c1c20] text-zinc-200 flex items-center gap-2.5 cursor-pointer transition"
-                      >
-                        <Code className="h-4 w-4 text-emerald-400 shrink-0" />
-                        <div>
-                          <div className="font-medium text-white">Download LaTeX (.tex)</div>
-                          <div className="text-[10px] text-zinc-400">Pure LaTeX source code</div>
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleAuthenticatedDownload("zip", "zip")}
-                        className="w-full px-3 py-2 text-left hover:bg-[#1c1c20] text-zinc-200 flex items-center gap-2.5 cursor-pointer transition"
-                      >
-                        <FolderArchive className="h-4 w-4 text-amber-400 shrink-0" />
-                        <div>
-                          <div className="font-medium text-white">Export Overleaf (.zip)</div>
-                          <div className="text-[10px] text-zinc-400">All .tex, .cls, .bib & figures</div>
-                        </div>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </div>
 
-      {/* COMPILATION LOGS BAR IF AVAILABLE */}
-      {compileLogs && (
-        <div className="border-b border-[#1f1f23] bg-[#0c0c0e] px-3 py-1.5 flex items-center justify-between text-xs font-mono text-zinc-400">
-          <div className="flex items-center gap-1.5 truncate">
-            <Terminal className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="truncate max-w-sm">Compiler Output</span>
-          </div>
-          <button
-            onClick={() => setShowLogs(!showLogs)}
-            className="text-zinc-400 hover:text-white text-[11px] underline cursor-pointer"
-          >
-            {showLogs ? "Hide Logs" : "Inspect Logs"}
-          </button>
+      {/* Open PDF in Fresh Tab */}
+      <button
+        onClick={() => pdfUrl && window.open(pdfUrl, "_blank", "noopener,noreferrer")}
+        disabled={!pdfUrl || isCompiling}
+        className="p-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer disabled:opacity-40"
+        title="Open PDF in New Tab"
+      >
+        <ExternalLink className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-full bg-[#f8fafc] border-l border-slate-200">
+      {!pdfUrl && (
+        <div className="h-11 px-3 bg-white border-b border-slate-200 flex items-center justify-between shrink-0 z-10">
+          {actionControls}
+          <span className="text-[11px] font-mono text-slate-400">
+            {isCompiling ? "Compiling..." : "Not compiled"}
+          </span>
         </div>
       )}
 
       {showLogs && compileLogs && (
-        <div className="p-3 bg-black border-b border-[#242428] max-h-48 overflow-y-auto font-mono text-[11px] text-zinc-400 whitespace-pre-wrap select-text">
+        <div className="p-3 bg-slate-50 border-b border-slate-200 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-700 whitespace-pre-wrap select-text">
           {compileLogs}
         </div>
       )}
 
-      {/* MAIN PREVIEW CONTAINER */}
-      <div className="flex-1 overflow-hidden relative bg-[#0c0c0e]">
-        {activeTab === "preview" ? (
-          pdfUrl ? (
-            <CustomPdfViewer
-              pdfUrl={pdfUrl}
-              paperTitle={paperTitle}
-              isCompiling={isCompiling}
-              onCompile={onCompile}
-            />
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center p-8 text-center text-zinc-500">
-              <div className="h-12 w-12 rounded-lg bg-[#141416] border border-[#242428] flex items-center justify-center mb-3 text-zinc-400">
-                <FileText className="h-6 w-6" />
-              </div>
-              <h3 className="text-xs font-semibold text-zinc-200 mb-1">
-                Live PDF Studio
-              </h3>
-              <p className="text-xs text-zinc-400 max-w-xs mb-4 leading-relaxed">
-                Click "Compile" above to generate publication-ready LaTeX and render the PDF preview.
-              </p>
-              <button
-                onClick={onCompile}
-                disabled={isCompiling}
-                className="flex items-center gap-2 px-3 py-1.5 text-xs rounded-md bg-white hover:bg-zinc-200 text-zinc-950 font-semibold shadow-sm transition active:scale-[0.98] cursor-pointer"
-              >
-                Compile Document Now
-              </button>
-            </div>
-          )
+      {/* MAIN PDF VIEWER */}
+      <div className="flex-1 overflow-hidden relative bg-slate-100">
+        {pdfUrl ? (
+          <CustomPdfViewer
+            pdfUrl={pdfUrl}
+            paperTitle={paperTitle}
+            isCompiling={isCompiling}
+            onCompile={onCompile}
+            leftControls={actionControls}
+          />
         ) : (
-          /* INTERACTIVE LATEX CODE EDITOR */
-          <div className="h-full flex flex-col bg-[#09090b]">
-            {/* Editor Sub-header Bar */}
-            <div className="flex items-center justify-between px-3 py-1.5 bg-[#0e0e11] border-b border-[#1f1f23] text-[11px] font-mono text-zinc-400">
-              <div className="flex items-center gap-2">
-                <span className="flex items-center gap-1.5 text-zinc-300">
-                  <Edit3 className="h-3 w-3 text-indigo-400" />
-                  <span>TeX Source Editor</span>
-                </span>
-                {isCustomLatex && (
-                  <span className="px-1.5 py-0.2 rounded bg-amber-950/60 border border-amber-800/60 text-amber-300 text-[10px]">
-                    Custom edits active
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {onResetLatex && isCustomLatex && (
-                  <button
-                    onClick={onResetLatex}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded text-zinc-400 hover:text-white hover:bg-[#1a1a1f] transition cursor-pointer"
-                    title="Re-serialize LaTeX from rich-text document content"
-                  >
-                    <RotateCcw className="h-2.5 w-2.5" />
-                    <span>Re-sync from Doc</span>
-                  </button>
-                )}
-                <span className="text-[10px] text-zinc-500">
-                  Tab indents • Changes auto-save
-                </span>
-              </div>
+          <div className="h-full flex flex-col items-center justify-center p-8 text-center text-slate-400">
+            <div className="h-12 w-12 rounded-lg bg-white border border-slate-200 flex items-center justify-center mb-3 text-slate-500 shadow-xs">
+              <FileText className="h-6 w-6" />
             </div>
-
-            {/* Editable Code Surface with Line Gutter */}
-            <div className="flex-1 relative overflow-hidden flex font-mono text-xs">
-              {/* Line numbers column */}
-              <div
-                aria-hidden="true"
-                className="select-none py-4 px-2.5 bg-[#09090b] border-r border-[#1a1a1e] text-zinc-600 text-right font-mono text-[11px] leading-[22px] min-w-[42px] overflow-hidden"
-              >
-                {Array.from({ length: Math.max(lineCount, 1) }).map((_, i) => (
-                  <div key={i}>{i + 1}</div>
-                ))}
-              </div>
-
-              {/* Code Textarea or Read-Only display */}
-              {onLatexChange ? (
-                <textarea
-                  value={latexCode}
-                  onChange={(e) => onLatexChange(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  placeholder="% Type or paste LaTeX code here..."
-                  className="flex-1 h-full p-4 bg-transparent text-zinc-200 outline-none resize-none font-mono text-[11px] leading-[22px] selection:bg-indigo-600/30 overflow-auto whitespace-pre tab-[2]"
-                />
-              ) : (
-                <pre className="flex-1 h-full p-4 text-zinc-300 overflow-auto whitespace-pre leading-[22px] font-mono text-[11px]">
-                  {latexCode}
-                </pre>
-              )}
-            </div>
+            <h3 className="text-xs font-semibold text-slate-800 mb-1">
+              Compiled PDF Output
+            </h3>
+            <p className="text-xs text-slate-500 max-w-xs mb-4 leading-relaxed">
+              Click Recompile above to build your document and view the PDF here.
+            </p>
+            <button
+              onClick={onCompile}
+              disabled={isCompiling}
+              className="flex items-center gap-2 px-3 py-1.5 text-xs rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition active:scale-[0.98] cursor-pointer"
+            >
+              Recompile Now
+            </button>
           </div>
         )}
       </div>
