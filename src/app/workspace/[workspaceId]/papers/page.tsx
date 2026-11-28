@@ -198,20 +198,20 @@ export default function WorkspacePapersPage() {
             <button
               onClick={() => zipInputRef.current?.click()}
               disabled={isImportingZip}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-semibold transition cursor-pointer"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shadow-2xs transition cursor-pointer"
               title="Upload a .zip folder (like your college Black Book format) or .tex file to start a paper"
             >
               {isImportingZip ? (
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+                <Loader2 className="h-4 w-4 animate-spin text-[#138a07]" />
               ) : (
-                <Upload className="h-4 w-4 text-indigo-600" />
+                <Upload className="h-4 w-4 text-[#138a07]" />
               )}
               <span>{isImportingZip ? "Importing..." : "Upload .zip / .tex"}</span>
             </button>
 
             <button
               onClick={() => setIsNewPaperModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-slate-900 text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all active:scale-[0.98] cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white text-xs font-semibold shadow-sm transition-all active:scale-[0.98] cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>New Paper</span>
@@ -227,26 +227,26 @@ export default function WorkspacePapersPage() {
             placeholder="Search papers by title..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full glass-input rounded-xl pl-10 pr-3.5 py-2 text-xs text-slate-900 placeholder-zinc-500 focus:outline-none"
+            className="w-full bg-white border border-slate-200 rounded-lg pl-10 pr-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-[#138a07] focus:ring-2 focus:ring-[#138a07]/15 transition"
           />
         </div>
 
         {/* PAPERS LIST */}
         {loading ? (
           <div className="py-20 flex justify-center">
-            <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
+            <Loader2 className="h-7 w-7 animate-spin text-[#138a07]" />
           </div>
         ) : filteredPapers.length === 0 ? (
-          <div className="p-14 text-center glass-card rounded-2xl border-dashed">
-            <FileText className="h-10 w-10 text-zinc-600 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-700">No papers found</p>
-            <p className="text-xs text-slate-400 mt-1 mb-5">
+          <div className="p-14 text-center bg-white border border-dashed border-slate-300 rounded-2xl">
+            <FileText className="h-10 w-10 text-slate-400 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-slate-800">No papers found</p>
+            <p className="text-xs text-slate-500 mt-1 mb-5">
               {searchQuery ? "Try a different search term" : "Create your first paper to begin"}
             </p>
             {!searchQuery && (
               <button
                 onClick={() => setIsNewPaperModalOpen(true)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white text-xs font-semibold transition cursor-pointer"
               >
                 Create Paper
               </button>
@@ -258,11 +258,11 @@ export default function WorkspacePapersPage() {
               <div
                 key={paper.id}
                 onClick={() => router.push(`/workspace/${workspaceId}/paper/${paper.id}`)}
-                className="group relative cursor-pointer p-5 rounded-2xl glass-card flex flex-col justify-between"
+                className="group relative cursor-pointer p-5 rounded-xl bg-white border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-500/50 transition-all flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800/80 text-slate-700 border border-white/[0.06] uppercase tracking-wider font-mono">
+                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 uppercase tracking-wider font-mono font-semibold">
                       {paper.templateId || "preprint"}
                     </span>
 
@@ -277,17 +277,17 @@ export default function WorkspacePapersPage() {
                     )}
                   </div>
 
-                  <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors line-clamp-2">
+                  <h3 className="text-sm font-bold text-slate-900 group-hover:text-[#138a07] transition-colors line-clamp-2">
                     {paper.title}
                   </h3>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-slate-400">
+                <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                   <span className="flex items-center gap-1.5 text-[11px] font-mono">
-                    <Clock className="h-3 w-3" />
+                    <Clock className="h-3 w-3 text-slate-400" />
                     {formatDate(paper.updatedAt)}
                   </span>
-                  <span className="text-[11px] text-indigo-600 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                  <span className="text-[11px] text-[#138a07] group-hover:translate-x-0.5 transition-transform flex items-center gap-1 font-semibold">
                     <span>Open</span>
                     <ExternalLink className="h-3 w-3" />
                   </span>
@@ -299,9 +299,9 @@ export default function WorkspacePapersPage() {
 
         {/* MODAL */}
         {isNewPaperModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-md z-50 flex items-center justify-center p-4">
-            <div className="glass-panel border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between mb-2">
+          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+              <div className="flex items-center justify-between mb-2 pb-3 border-b border-slate-100">
                 <h3 className="text-base font-bold text-slate-900">
                   New Research Paper
                 </h3>
@@ -309,7 +309,7 @@ export default function WorkspacePapersPage() {
                   type="button"
                   onClick={() => zipInputRef.current?.click()}
                   disabled={isImportingZip}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-700 text-xs font-semibold transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold transition cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>{isImportingZip ? "Importing..." : "Import from .zip / .tex"}</span>
@@ -318,7 +318,7 @@ export default function WorkspacePapersPage() {
               <form onSubmit={handleCreatePaper} className="space-y-4 mt-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Paper Title <span className="text-indigo-600">*</span>
+                    Paper Title <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -326,7 +326,7 @@ export default function WorkspacePapersPage() {
                     placeholder="e.g. Robust Optimization under Non-convex Constraints"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full glass-input rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder-zinc-500 focus:outline-none"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#138a07] focus:ring-2 focus:ring-[#138a07]/15"
                   />
                 </div>
 
@@ -334,19 +334,19 @@ export default function WorkspacePapersPage() {
                   <label className="block text-xs font-semibold text-slate-700 mb-2">
                     Academic Template Format
                   </label>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {PAPER_TEMPLATES.map((tpl) => (
                       <div
                         key={tpl.id}
                         onClick={() => setTemplateId(tpl.id)}
                         className={`p-3 rounded-xl border cursor-pointer transition-all ${
                           templateId === tpl.id
-                            ? "bg-indigo-600/15 border-indigo-500 text-slate-900 shadow-md shadow-indigo-600/10"
-                            : "glass-card text-slate-500 hover:border-white/[0.15]"
+                            ? "bg-emerald-50/80 border-[#138a07] text-slate-900 ring-2 ring-[#138a07]/15"
+                            : "bg-slate-50/70 hover:bg-white border-slate-200 text-slate-700 hover:border-slate-300"
                         }`}
                       >
-                        <p className="text-xs font-bold text-slate-800">{tpl.name}</p>
-                        <p className="text-[10px] text-slate-400 mt-1 line-clamp-2">
+                        <p className="text-xs font-bold text-slate-900">{tpl.name}</p>
+                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                           {tpl.description}
                         </p>
                       </div>
@@ -354,18 +354,18 @@ export default function WorkspacePapersPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.06]">
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setIsNewPaperModalOpen(false)}
-                    className="px-3.5 py-1.5 text-xs text-slate-500 hover:text-slate-900"
+                    className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isCreating || !newTitle.trim()}
-                    className="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-slate-900 font-semibold transition disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 text-xs rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white font-semibold shadow-sm transition disabled:opacity-50 cursor-pointer"
                   >
                     {isCreating ? "Creating..." : "Create Paper"}
                   </button>

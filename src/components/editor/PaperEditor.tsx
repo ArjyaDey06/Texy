@@ -490,7 +490,7 @@ export function PaperEditor({
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#f8fafc] border-r border-slate-200">
+    <div className="flex flex-col h-full bg-white">
       {/* OVERLEAF-STYLE OPEN FILE TABS */}
       {openFilePaths.length > 0 && (
         <div className="flex items-center gap-0.5 px-2 pt-1.5 bg-slate-50 border-b border-slate-200 overflow-x-auto select-none shrink-0">
@@ -531,13 +531,13 @@ export function PaperEditor({
 
       {/* TOOLBAR */}
       {!readOnly && (
-        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-slate-200 bg-white select-none">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1.5 px-3 py-1.5 border-b border-slate-200 bg-white select-none">
           {/* Outline Sidebar Toggle */}
           <button
             onClick={() => setIsOutlineOpen((prev) => !prev)}
             className={`p-1.5 rounded-md border transition cursor-pointer ${
               isOutlineOpen
-                ? "bg-indigo-500/15 text-indigo-700 border-indigo-500/30"
+                ? "bg-emerald-50 text-[#138a07] border-emerald-200"
                 : "bg-slate-50 text-slate-500 hover:text-slate-900 border-slate-200"
             }`}
             title="Toggle Chapters & Auto-Index Outline"
@@ -552,7 +552,7 @@ export function PaperEditor({
           {/* + CHAPTER BUTTON */}
           <button
             onClick={() => setIsChapterModalOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition cursor-pointer shadow-xs"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 transition cursor-pointer shadow-2xs"
             title="Add a new Chapter (automatically numbered in TOC & LaTeX)"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -724,13 +724,13 @@ export function PaperEditor({
           )}
 
           {/* Overleaf-style Visual / Code Switcher */}
-          <div className="flex items-center bg-slate-50 p-0.5 rounded-md border border-slate-200">
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
             <button
               onClick={() => setEditorMode("visual")}
-              className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                 editorMode === "visual"
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-slate-500 hover:text-slate-900"
+                  ? "bg-[#138a07] text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
               title="Visual Rich-Text Mode (Write Normally)"
             >
@@ -739,10 +739,10 @@ export function PaperEditor({
             </button>
             <button
               onClick={() => setEditorMode("code")}
-              className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer ${
                 editorMode === "code"
-                  ? "bg-emerald-600 text-white shadow-sm"
-                  : "text-slate-500 hover:text-slate-900"
+                  ? "bg-[#138a07] text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
               }`}
               title="Raw LaTeX Code Mode"
             >
@@ -777,7 +777,7 @@ export function PaperEditor({
       <div className="flex-1 flex overflow-hidden">
         {/* LIVE CHAPTER & PROJECT FILE NAVIGATOR */}
         {isOutlineOpen && (
-          <aside className="w-56 shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-y-auto select-none">
+          <aside className="w-60 shrink-0 border-r border-slate-200 bg-[#fbfcfd] flex flex-col overflow-y-auto select-none">
             <div className="p-2 border-b border-slate-200 flex items-center gap-1">
               <button
                 onClick={() => setSidebarTab("outline")}
@@ -941,8 +941,8 @@ export function PaperEditor({
             />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto bg-[#f8fafc] p-4 sm:p-8 flex justify-center">
-            <div className="max-w-3xl w-full paper-canvas rounded-xl min-h-[850px]">
+          <div className="flex-1 overflow-y-auto bg-white">
+            <div className="max-w-[780px] w-full mx-auto">
               <EditorContent editor={editor} />
             </div>
           </div>

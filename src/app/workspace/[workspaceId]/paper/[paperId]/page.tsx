@@ -65,6 +65,29 @@ export default function PaperStudioPage() {
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [isFormatMenuOpen, setIsFormatMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [splitPercent, setSplitPercent] = useState(50);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isResizingSplit) return;
+    const handlePointerMove = (e: PointerEvent) => {
+      const container = splitContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.min(72, Math.max(28, pct)));
+    };
+    const handlePointerUp = () => setIsResizingSplit(false);
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [isResizingSplit]);
 
   const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const latestJsonRef = useRef<any>(null);
@@ -596,24 +619,24 @@ export default function PaperStudioPage() {
           />
 
           {/* Compact Save Status */}
-          <div className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 shrink-0">
+          <div className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium shrink-0">
             {saveStatus === "saving" && (
-              <>
-                <RefreshCw className="h-3 w-3 animate-spin text-amber-600" />
-                <span className="text-amber-600">Saving...</span>
-              </>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80">
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                <span>Saving...</span>
+              </span>
             )}
             {saveStatus === "saved" && (
-              <>
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#138a07]" />
                 <span>Saved</span>
-              </>
+              </span>
             )}
             {saveStatus === "unsaved" && (
-              <>
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse" />
-                <span className="text-indigo-600">Unsaved</span>
-              </>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                <span>Unsaved</span>
+              </span>
             )}
           </div>
         </div>
@@ -720,9 +743,19 @@ export default function PaperStudioPage() {
       </header>
 
       {/* SPLIT-PANE VIEWPORT */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-2 overflow-hidden">
+      <div
+        ref={splitContainerRef}
+        className={`flex-1 flex flex-col lg:flex-row overflow-hidden ${isResizingSplit ? "select-none" : ""}`}
+      >
+        {isResizingSplit && (
+          <div className="fixed inset-0 z-50 cursor-col-resize" />
+        )}
+
         {/* LEFT: RICH TEXT DOCUMENT CANVAS + CHAPTER OUTLINE */}
-        <div className="h-full overflow-hidden">
+        <div
+          style={{ ["--split-w" as string]: `${splitPercent}%` }}
+          className="h-1/2 lg:h-full w-full lg:w-[var(--split-w)] lg:shrink-0 min-w-0 overflow-hidden"
+        >
           <PaperEditor
             initialContent={
               projectFiles.length > 0 &&
@@ -800,8 +833,30 @@ export default function PaperStudioPage() {
           />
         </div>
 
+        {/* OVERLEAF-STYLE FLUSH RESIZABLE PARTITION */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize editor and PDF preview"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            setIsResizingSplit(true);
+          }}
+          onDoubleClick={() => setSplitPercent(50)}
+          title="Drag to resize panes (double-click to reset 50/50)"
+          className="hidden lg:flex w-1.5 -mx-[2px] z-30 cursor-col-resize items-center justify-center group shrink-0 select-none"
+        >
+          <div
+            className={`h-full transition-all ${
+              isResizingSplit
+                ? "w-[3px] bg-[#138a07]"
+                : "w-[1px] bg-slate-200 group-hover:w-[3px] group-hover:bg-[#138a07]"
+            }`}
+          />
+        </div>
+
         {/* RIGHT: LIVE PDF PREVIEW & REAL-TIME BTS LATEX EXPLORER */}
-        <div className="h-full overflow-hidden border-t lg:border-t-0 border-slate-200">
+        <div className="h-1/2 lg:h-full flex-1 min-w-0 overflow-hidden border-t lg:border-t-0 border-slate-200">
           <PdfPreviewPane
             pdfUrl={pdfUrl}
             latexCode={latexCode}

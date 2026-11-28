@@ -73,11 +73,11 @@ export function PdfPreviewPane({
       <button
         onClick={onCompile}
         disabled={isCompiling}
-        className="flex items-center gap-1.5 px-3 py-1 text-xs rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+        className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white font-semibold shadow-2xs transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
         title="Recompile PDF"
       >
-        <RefreshCw className={`h-3 w-3 ${isCompiling ? "animate-spin" : ""}`} />
-        <span>Recompile</span>
+        <RefreshCw className={`h-3.5 w-3.5 ${isCompiling ? "animate-spin" : ""}`} />
+        <span>{isCompiling ? "Compiling..." : "Recompile"}</span>
       </button>
 
       {compileLogs && (

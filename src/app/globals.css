@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
+}
+
 :root {
   --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
@@ -29,15 +35,15 @@
 .paper-canvas {
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 12px 32px rgba(15, 23, 42, 0.06);
 }
 
 .ProseMirror {
   outline: none;
-  font-family: "Times New Roman", Times, Georgia, Cambria, serif;
-  font-size: 15.5px;
+  font-family: var(--font-serif), "Times New Roman", Times, Georgia, Cambria, serif;
+  font-size: 16px;
   line-height: 1.75;
-  color: #1e293b;
+  color: #111827;
 }
 
 .ProseMirror p.is-editor-empty:first-child::before {
@@ -83,7 +89,7 @@
 
 .ProseMirror p {
   margin-bottom: 1rem;
-  color: #1e293b;
+  color: #111827;
 }
 
 .ProseMirror blockquote {
