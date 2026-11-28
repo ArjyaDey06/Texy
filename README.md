@@ -1,183 +1,144 @@
-# Texy — Collaborative Research Paper Platform
+# Texy — Collaborative Research Paper Studio
 
-> **A browser-based workspace where research teams collaborate in a modern rich-text editor, automatically compiling structured documents into publication-grade LaTeX behind the scenes — with live PDF preview and PDF download.**
-
----
-
-## 1. Product Vision
-
-Writing academic papers has traditionally forced researchers to grapple with archaic `.tex` formatting, brittle compilation environments, and cumbersome synchronization engines. 
-
-**Texy** bridges the gap between **Google Docs, Overleaf, and modern developer workspaces (Linear/Notion)**:
-- **No LaTeX Knowledge Required**: Authors write naturally using familiar rich-text controls (headings, lists, blockquotes, academic tables, inline and display math formulas).
-- **Deterministic Serialization**: The document is structured as an Abstract Syntax Tree (AST) that compiles deterministically into clean, human-readable LaTeX in milliseconds — **with zero LLM dependencies or hallucinations**.
-- **Live PDF Preview & TeX Export**: Instant dual-pane feedback showing the rendered PDF and full `.tex` source code.
-- **Enterprise-Ready Workspace & Permissions**: Granular Role-Based Access Control (RBAC) with Owner, Admin, Editor, and Viewer privileges enforced at the backend.
-- **Shared Asset Library**: Workspace-wide repository for figures, diagrams, SVGs, and supplementary datasets with direct insertion into papers.
+> **Overleaf-grade LaTeX output without writing LaTeX.** Write naturally in a rich-text studio (or paste directly from AI tools), import full `.zip` university/journal templates, collaborate in role-based workspaces, and compile publication-ready PDFs with parallel `.tex` and `.zip` export.
 
 ---
 
-## 2. Architecture & Pipeline
+## Why Texy?
 
+Writing research papers usually forces teams into a painful tradeoff:
+- **Raw Overleaf / `.tex`**: Great typography, terrible ergonomics—manual syntax, broken braces when copy-pasting from AI assistants, and steep onboarding for non-LaTeX teammates.
+- **Google Docs / Word**: Easy to write, painful to format for IEEE, ACM, or university thesis guidelines.
+
+**Texy** combines a **Visual-first rich-text studio** with a **deterministic LaTeX & multi-file compiler pipeline**—so authors write normally while clean `.tex` and compiled `.pdf` outputs stay in sync.
+
+---
+
+## Key Features
+
+### 1. Overleaf-Style 3-Pane Studio
+- **Left Sidebar (`Outline` & `Files`)**: Live hierarchical Chapter / Section / Figure / Table outline alongside a multi-file project tree (`.tex`, `.bib`, `.cls`, `.sty`, and assets).
+- **Center Editor (`Visual` | `Code` + Open File Tabs)**:
+  - Edit content files in **Visual** rich-text mode (headings, bold/italic, lists, blockquotes, captioned tables, figures, inline/display KaTeX math) or switch to **Code** mode to inspect/edit raw `.tex` and `.bib` files.
+  - **Smart AI-Paste Normalizer**: Pasting Markdown from ChatGPT, Claude, or Gemini (`#` headings, `**bold**`, lists, Markdown tables, fenced code, `\[...\]` / `\(...\)` / `$$...$$` math) automatically converts into structured editor blocks.
+- **Right Preview Pane**:
+  - One-click **Recompile** with parsed error/warning badge and compiler logs.
+  - Built-in PDF viewer (`CustomPdfViewer`) and live `.tex` source inspector.
+  - Direct **Download PDF (`.pdf`)**, **Download LaTeX (`.tex`)**, and **Export Overleaf Bundle (`.zip`)**.
+
+### 2. Built-In Academic Presets + Full `.zip` Template Import
+- **Built-in Templates**: Thesis / Project Report, University Black Book, Standard Preprint, IEEE Conference (Two-Column), ACM SIGCONF, and Nature Letter.
+- **Overleaf `.zip` Import (`/api/templates/import`)**: Preserves the entire project structure—`.cls`, `.sty`, `.bib`, `.bst`, nested `.tex` files (`\input` / `\include`), and figures—storing project files in a Firestore subcollection (`papers/{paperId}/files`) so you can edit chapters in Visual mode without breaking the template shell.
+
+### 3. Workspaces, RBAC & Shared Assets
+- **Google Sign-In** via Firebase Authentication.
+- **Role-Based Access Control (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`)** enforced in [firestore.rules](file:///d:/Texy/firestore.rules) and verified on API routes via Firebase ID tokens.
+- **Token-Based Team Invites** (`/invite/[token]`) and a **Shared Workspace Asset Library** for figures and supplements.
+
+---
+
+## Architecture
+
+```text
+Rich-Text Editor (Tiptap / ProseMirror AST)
+        │
+        ├──► Smart AI-Paste Parser (Markdown + Math -> AST)
+        │
+        └──► Deterministic LaTeX Serializer (src/lib/latex/)
+                    │
+                    ▼
+        Multi-File Project Bundle (papers/{id}/files + .cls/.sty/.bib/assets)
+                    │
+                    ▼
+        Isolated Compiler Pipeline (/api/compile -> Tectonic / pdflatex + bibtex)
+                    │
+                    ▼
+        Compiled PDF Preview + .pdf / .tex / Overleaf .zip Export
 ```
-Rich Text Editor (Tiptap / ProseMirror)
-                ↓
-    Structured Document Model (AST)
-                ↓
- Deterministic LaTeX Serializer (TypeScript)
-                ↓
-   Template Engine (IEEE, ACM, Preprint)
-                ↓
-      Clean .tex Source Generation
-                ↓
-   Isolated LaTeX Compiler Pipeline
-                ↓
-        Publication-Ready PDF
-```
 
-### Architectural Differentiators
-1. **Zero LLM Dependency for Core Serialization**: Document-to-LaTeX conversion is 100% deterministic, testable, and instantaneous.
-2. **Dual-Mode File Storage**: Includes built-in server-side asset handling (`/api/assets/upload`) alongside Firebase Storage, allowing research teams to run fully on the free Firebase Spark tier without requiring credit card / Blaze plan upgrades.
-3. **Safe Isolated Compilation**: LaTeX compilation runs with `--no-shell-escape` enabled, isolating build environments from untrusted code execution.
+### Tech Stack
+- **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Tiptap v2, KaTeX, Lucide Icons
+- **Auth & Database**: Firebase Authentication (Google Sign-In) & Cloud Firestore (with `papers/{paperId}/files` subcollection)
+- **Compiler**: Tectonic (cross-platform binary or system `tectonic`) / TeX Live (`pdflatex` + `bibtex`) in isolated per-build temp directories (`--no-shell-escape` / no shell interpolation)
+- **Containerization**: Multi-stage `Dockerfile` with TeX Live (`texlive-latex-base`, `texlive-latex-recommended`, `texlive-latex-extra`, `texlive-fonts-recommended`)
 
 ---
 
-## 3. Core Features
+## Project Structure
 
-### 🏢 Workspace Hub & Team Collaboration
-- **Multi-Workspace Management**: Organize independent labs, projects, and research groups.
-- **Role-Based Access Control (RBAC)**:
-  - `OWNER`: Full administrative authority, role assignments, and workspace deletion.
-  - `ADMIN`: Manage teammates, upload shared assets, create and edit papers.
-  - `EDITOR`: Write and collaboratively edit papers, manage permitted assets.
-  - `VIEWER`: Read-only access to papers and shared assets.
-- **Token-Based Invite Links**: Single-click shareable invitation tokens (`/invite/[token]`) with assigned roles and Google-authenticated onboarding.
-
-### ✍️ Research Paper Studio (Split-Pane View)
-- **Normal Writing Canvas (Left)**:
-  - Document headings mapped to `\section`, `\subsection`, and `\subsubsection`.
-  - Academic math modal for inline ($...$) and display ($$...$$) KaTeX equations.
-  - Academic table formatting converted into `\begin{table} ... \begin{tabular}`.
-  - Figure insertion linked directly to the Workspace Asset Library.
-  - Debounced auto-save directly to Firestore with visual sync state indicators.
-- **Live PDF & Source Explorer (Right)**:
-  - Split-screen live preview with responsive mobile stacking.
-  - Tabbed viewer: toggle between the rendered PDF preview and raw `.tex` source code.
-  - Single-click LaTeX source copy and direct PDF download.
-
-### 📐 Pluggable Academic Templates
-- **Standard Academic Preprint**: Single-column layout with `geometry` margins, `hyperref`, `booktabs`, and `microtype`.
-- **IEEE Conference Format**: Two-column layout adhering to `IEEEtran` conference standards.
-- **ACM SIGCONF Proceedings**: Two-column layout optimized for computer science proceedings (`acmart`).
-- **Nature Letter Format**: Single-column layout with double-spacing and compact reference formatting.
-
-### 📁 Shared Asset Library
-- Nested directory structure for figures, diagrams, SVGs, PDFs, and CSV datasets.
-- Real-time figure picker inside the editor: insert images into your paper without managing manual file paths.
-
----
-
-## 4. Tech Stack
-
-- **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS, Lucide Icons, KaTeX
-- **Rich Text Editor**: Tiptap v2 / ProseMirror AST
-- **Authentication**: Firebase Authentication (Google Sign-In)
-- **Database**: Cloud Firestore with Security Rules
-- **Storage**: Dual-mode (Local / Serverless Asset Engine + Firebase Storage)
-- **Compiler**: Server-side isolated LaTeX runner (`/api/compile`) with fallback publication renderer
-
----
-
-## 5. Getting Started
-
-### Prerequisites
-- Node.js (v18 or higher)
-- npm (v9 or higher)
-
-### Installation
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/your-username/Texy.git
-   cd Texy
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   npm install --legacy-peer-deps
-   ```
-
-3. **Configure Environment Variables**:
-   Create a `.env.local` file in the project root:
-   ```env
-   NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
-   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-   NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
-   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
-   NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
-   NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=your_measurement_id
-   ```
-
-4. **Run the Development Server**:
-   ```bash
-   npm run dev
-   ```
-
-5. **Open in Browser**:
-   Navigate to [http://localhost:3000](http://localhost:3000).
-
----
-
-## 6. Project Structure
-
-```
+```text
 Texy/
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── assets/upload/     # Server asset upload endpoint
-│   │   │   ├── compile/           # LaTeX compilation runner
-│   │   │   └── compile/download/  # PDF / TeX file export handler
-│   │   ├── invite/[token]/        # Teammate invitation acceptance page
-│   │   ├── login/                 # Google Sign-In authentication page
-│   │   ├── workspace/
-│   │   │   ├── new/               # Workspace creation wizard
-│   │   │   └── [workspaceId]/     # Workspace dashboard overview
-│   │   │       ├── assets/        # Shared asset library & folder tree
-│   │   │       ├── members/       # Team members & RBAC management
-│   │   │       ├── paper/[paperId]# Split-pane Paper Studio
-│   │   │       └── papers/        # Workspace papers list
-│   │   ├── globals.css            # Compiled Tailwind design tokens
-│   │   └── layout.tsx             # Root app layout & AuthProvider
+│   │   │   ├── assets/upload/       # Authenticated workspace asset upload/list/delete
+│   │   │   ├── compile/             # Isolated Tectonic / pdflatex multi-file compiler
+│   │   │   ├── compile/download/    # Authenticated .pdf, .tex, and Overleaf .zip export
+│   │   │   └── templates/import/    # Safe PKZIP extractor & LaTeX-to-Tiptap importer
+│   │   ├── invite/[token]/          # Token-based team invite acceptance
+│   │   ├── login/                   # Google Sign-In page
+│   │   └── workspace/               # Workspace creation, overview, assets, members, papers, studio
 │   ├── components/
-│   │   ├── editor/
-│   │   │   ├── AssetPickerModal.tsx # Modal to pick figures for papers
-│   │   │   ├── PaperEditor.tsx      # Tiptap rich-text writing canvas
-│   │   │   └── PdfPreviewPane.tsx   # PDF viewer & raw TeX explorer
-│   │   └── layout/
-│   │       └── AppShell.tsx         # Responsive sidebar & workspace switcher
-│   ├── contexts/
-│   │   └── AuthContext.tsx        # Firebase Auth state & profile sync
-│   ├── lib/
-│   │   ├── latex/
-│   │   │   ├── escape.ts          # LaTeX character sanitizer
-│   │   │   ├── nodes.ts           # ProseMirror AST node serializers
-│   │   │   ├── serializer.ts      # Deterministic document serializer
-│   │   │   └── templates.ts       # IEEE, ACM, Preprint template engine
-│   │   ├── assets.ts              # File & folder Firestore helpers
-│   │   ├── firebase.ts            # Client SDK initialization
-│   │   ├── papers.ts              # Paper CRUD & auto-save utilities
-│   │   ├── utils.ts               # Formatting helpers
-│   │   └── workspace.ts           # Workspace permissions & invite logic
-│   └── types/
-│       └── index.ts               # TypeScript data models & interfaces
-├── firestore.rules                # Production security rules
-├── next.config.ts                 # Next.js configuration
-├── package.json                   # Project scripts and dependencies
-└── README.md
+│   │   ├── editor/                  # PaperEditor (Visual/Code/Tabs), PdfPreviewPane, CustomPdfViewer, AssetPickerModal
+│   │   └── layout/                  # AppShell navigation
+│   ├── contexts/                    # AuthContext (Firebase Auth + user profile sync)
+│   └── lib/
+│       ├── latex/                   # escape.ts, nodes.ts, serializer.ts, templates.ts, pasteParser.ts
+│       ├── server/                  # auth.ts (Firebase ID token + Firestore REST), zip.ts (safe PKZIP)
+│       ├── assets.ts                # Workspace asset helpers
+│       ├── authFetch.ts             # Authenticated client fetch wrapper
+│       ├── firebase.ts              # Firebase client SDK setup
+│       ├── papers.ts                # Paper CRUD + cascade delete
+│       ├── projectFiles.ts          # Firestore papers/{paperId}/files subcollection helpers
+│       └── workspace.ts             # Workspace, RBAC & invite helpers
+├── samples/                         # Sample .zip template fixture for local testing
+├── firestore.rules                  # Workspace-scoped Firestore security rules
+├── Dockerfile                       # Production Next.js + TeX Live container
+└── package.json
 ```
 
 ---
 
-Author: Arjya Dey
+## Local Development Setup
+
+### Prerequisites
+- **Node.js** 18+ and **npm**
+- **LaTeX Engine**: Either `tectonic` (`bin/tectonic.exe` on Windows or `tectonic` on `PATH`) or TeX Live (`pdflatex` + `bibtex` on `PATH`)
+- A **Firebase project** with Authentication (Google provider) and Cloud Firestore enabled
+
+### 1. Install Dependencies
+```bash
+npm install --legacy-peer-deps
+```
+
+### 2. Configure Environment Variables
+Create `.env.local` in the project root:
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.firebasestorage.app
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
+NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=your_measurement_id
+```
+
+### 3. Publish Firestore Security Rules
+Deploy [firestore.rules](file:///d:/Texy/firestore.rules) via Firebase CLI (`firebase deploy --only firestore:rules`) or paste it into **Firebase Console → Firestore Database → Rules**.
+
+### 4. Run Locally
+```bash
+npm run dev
+```
+Open [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Roadmap
+- Real-time multi-cursor collaborative editing (Yjs)
+- Interactive `.bib` citation picker (`\cite{}`) and `\ref{}` cross-referencing in Visual mode
+- Cloud object storage adapter (Firebase Storage / Cloudflare R2) + Cloud Run compiler worker deployment
+
+---
+
+**Concept, Design & Development:** [Arjya Dey](https://github.com/ArjyaDey06)
