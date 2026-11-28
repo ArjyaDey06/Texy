@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
 import path from "path";
 import { verifyFirebaseUser, isValidId } from "@/lib/server/auth";
 import { extractZipSafe } from "@/lib/server/zip";
+import { putObject } from "@/lib/server/storage";
 import type { ProjectFile } from "@/types";
 
 function resolveImageUrl(
@@ -569,15 +569,6 @@ export async function POST(req: NextRequest) {
       const texFilesByPath: Record<string, string> = {};
       const texLookup: Record<string, string> = {};
 
-      const bundleDir = path.join(
-        process.cwd(),
-        "public",
-        "uploads",
-        workspaceId,
-        "projects",
-        projectBundleId
-      );
-
       for (const entry of entries) {
         const ext = path.extname(entry.path).toLowerCase();
         const base = path.basename(entry.path);
@@ -620,12 +611,21 @@ export async function POST(req: NextRequest) {
             editable: false,
           });
         } else if (ASSET_EXTS.has(ext)) {
-          // Save preserving exact relative path inside projects/[bundleId]/
-          const targetPath = path.join(bundleDir, normPath);
-          fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-          fs.writeFileSync(targetPath, entry.data);
+          const mimeMap: Record<string, string> = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp",
+            ".pdf": "application/pdf",
+            ".eps": "application/postscript",
+            ".ttf": "font/ttf",
+            ".otf": "font/otf",
+          };
+          const mimeType = mimeMap[ext] || "application/octet-stream";
+          const storageKey = `uploads/${workspaceId}/projects/${projectBundleId}/${normPath}`;
+          const publicUrl = await putObject(storageKey, entry.data, mimeType);
 
-          const publicUrl = `/uploads/${workspaceId}/projects/${projectBundleId}/${normPath}`;
           imageMap[normPath] = publicUrl;
           imageMap[normLower] = publicUrl;
           imageMap[base] = publicUrl;
@@ -639,21 +639,12 @@ export async function POST(req: NextRequest) {
             editable: false,
           });
 
-          const mimeMap: Record<string, string> = {
-            ".png": "image/png",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".gif": "image/gif",
-            ".webp": "image/webp",
-            ".pdf": "application/pdf",
-            ".eps": "application/postscript",
-          };
           if ([".png", ".jpg", ".jpeg", ".gif", ".webp"].includes(ext)) {
             extractedAssets.push({
               name: base,
               url: publicUrl,
-              storagePath: `uploads/${workspaceId}/projects/${projectBundleId}/${normPath}`,
-              mimeType: mimeMap[ext] || "image/jpeg",
+              storagePath: storageKey,
+              mimeType,
               size: entry.data.length,
             });
           }

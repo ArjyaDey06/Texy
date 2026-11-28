@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
 import path from "path";
 import { verifyFirebaseUser, isValidId } from "@/lib/server/auth";
+import {
+  putObject,
+  deleteObject,
+  listObjects,
+  getStoragePublicUrl,
+  extractStorageKeyFromUrl,
+} from "@/lib/server/storage";
 
 const ALLOWED_EXTENSIONS = new Set([
   ".png",
@@ -26,14 +32,14 @@ function getMimeType(filename: string): string {
     case ".jpg":
     case ".jpeg":
       return "image/jpeg";
-    case ".svg":
-      return "image/svg+xml";
     case ".webp":
       return "image/webp";
     case ".gif":
       return "image/gif";
     case ".pdf":
       return "application/pdf";
+    case ".eps":
+      return "application/postscript";
     default:
       return "application/octet-stream";
   }
@@ -51,33 +57,28 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Valid workspaceId is required" }, { status: 400 });
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", workspaceId);
-    if (!fs.existsSync(uploadDir)) {
-      return NextResponse.json({ success: true, files: [] });
-    }
+    const prefix = `uploads/${workspaceId}/`;
+    const objects = await listObjects(prefix);
 
-    const dirFiles = fs.readdirSync(uploadDir);
-    const files = dirFiles.map((filename) => {
-      const filePath = path.join(uploadDir, filename);
-      const stat = fs.statSync(filePath);
-      // Strip leading timestamp if present e.g. 1793718568966_badmosi.jpg -> badmosi.jpg
-      const originalName = filename.replace(/^\d+_/, "");
-      const publicUrl = `/uploads/${workspaceId}/${filename}`;
-
-      return {
-        id: filename,
-        name: originalName,
-        url: publicUrl,
-        storagePath: filePath,
-        mimeType: getMimeType(filename),
-        size: stat.size,
-        folderId: null,
-        workspaceId,
-        uploadedBy: "system",
-        createdAt: stat.birthtimeMs || stat.mtimeMs,
-        updatedAt: stat.mtimeMs,
-      };
-    });
+    const files = objects
+      .filter((obj) => !obj.key.slice(prefix.length).startsWith("projects/"))
+      .map((obj) => {
+        const filename = path.basename(obj.key);
+        const originalName = filename.replace(/^\d+_/, "");
+        return {
+          id: filename,
+          name: originalName,
+          url: getStoragePublicUrl(obj.key),
+          storagePath: obj.key,
+          mimeType: getMimeType(filename),
+          size: obj.size,
+          folderId: null,
+          workspaceId,
+          uploadedBy: "system",
+          createdAt: obj.lastModified,
+          updatedAt: obj.lastModified,
+        };
+      });
 
     return NextResponse.json({
       success: true,
@@ -104,17 +105,12 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "url is required" }, { status: 400 });
     }
 
-    // Safety check: only delete from public/uploads/
-    const normalized = path.normalize(fileUrl).replace(/^[/\\]+/, "");
-    if (!normalized.startsWith("uploads" + path.sep) && !normalized.startsWith("uploads/")) {
-      return NextResponse.json({ error: "Invalid path" }, { status: 400 });
+    const storageKey = extractStorageKeyFromUrl(fileUrl);
+    if (!storageKey || !storageKey.startsWith("uploads/")) {
+      return NextResponse.json({ error: "Invalid storage path" }, { status: 400 });
     }
 
-    const fullPath = path.join(process.cwd(), "public", normalized);
-    if (fs.existsSync(fullPath)) {
-      fs.unlinkSync(fullPath);
-    }
-
+    await deleteObject(storageKey);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -156,25 +152,18 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Save to public/uploads/[workspaceId]/
-    const uploadDir = path.join(process.cwd(), "public", "uploads", workspaceId);
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-
     const safeName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const filePath = path.join(uploadDir, safeName);
-    fs.writeFileSync(filePath, buffer);
-
-    const publicUrl = `/uploads/${workspaceId}/${safeName}`;
+    const storageKey = `uploads/${workspaceId}/${safeName}`;
+    const mimeType = file.type || getMimeType(file.name);
+    const publicUrl = await putObject(storageKey, buffer, mimeType);
 
     return NextResponse.json({
       success: true,
       file: {
         name: file.name,
         url: publicUrl,
-        storagePath: `uploads/${workspaceId}/${safeName}`,
-        mimeType: file.type || getMimeType(file.name),
+        storagePath: storageKey,
+        mimeType,
         size: file.size,
         folderId: folderId || null,
         workspaceId,

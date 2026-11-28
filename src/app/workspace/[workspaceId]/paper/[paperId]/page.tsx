@@ -544,14 +544,16 @@ export default function PaperStudioPage() {
         throw new Error(data.error || "Compilation failed");
       }
 
-      const rawUrl = data.pdfUrl || data.previewUrl;
-      const refreshedUrl = rawUrl ? `${rawUrl.split("?")[0]}?t=${Date.now()}` : null;
+      const rawUrl: string | undefined = data.pdfUrl || data.previewUrl;
+      const refreshedUrl = rawUrl
+        ? `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}`
+        : null;
       setPdfUrl(refreshedUrl);
       if (data.latexCode && !shouldUseCustom) setLatexCode(data.latexCode);
       if (data.logs) setCompileLogs(data.logs);
 
       if (rawUrl) {
-        await updatePaperPdf(paperId, rawUrl.split("?")[0]);
+        await updatePaperPdf(paperId, rawUrl);
       }
     } catch (err: any) {
       console.warn("Compilation notice:", err.message);

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
 import path from "path";
 import { serializeDocumentToLatex } from "@/lib/latex/serializer";
 import {
@@ -10,6 +9,7 @@ import {
   fetchFirestoreSubcollectionAsUser,
 } from "@/lib/server/auth";
 import { createZipBuffer, ZipEntry } from "@/lib/server/zip";
+import { getObject, extractStorageKeyFromUrl } from "@/lib/server/storage";
 import type { ProjectFile } from "@/types";
 
 export async function GET(req: NextRequest) {
@@ -71,13 +71,11 @@ export async function GET(req: NextRequest) {
           const safePath = sanitizeRelativePath(pf.path);
           if (!safePath) continue;
 
-          if (pf.kind === "asset" && pf.url && pf.url.startsWith("/uploads/")) {
-            const diskRel = sanitizeRelativePath(pf.url.replace(/^\/+/, ""));
-            if (diskRel) {
-              const diskPath = path.join(process.cwd(), "public", diskRel);
-              if (fs.existsSync(diskPath)) {
-                entries.push({ path: safePath, data: fs.readFileSync(diskPath) });
-              }
+          if (pf.kind === "asset" && pf.url) {
+            const storageKey = extractStorageKeyFromUrl(pf.url);
+            if (storageKey) {
+              const data = await getObject(storageKey);
+              if (data) entries.push({ path: safePath, data });
             }
           } else if (typeof pf.content === "string") {
             entries.push({
@@ -92,24 +90,19 @@ export async function GET(req: NextRequest) {
           data: Buffer.from(latex, "utf8"),
         });
 
-        // Include any /uploads/... images referenced in the generated LaTeX
+        // Include any stored images referenced in the generated LaTeX
         const imgRegex = /\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g;
         let match: RegExpExecArray | null;
         const added = new Set<string>();
         while ((match = imgRegex.exec(latex)) !== null) {
           const imgPath = match[1].trim().replace(/^["']|["']$/g, "");
-          if (imgPath.startsWith("/uploads/")) {
-            const diskRel = sanitizeRelativePath(imgPath.replace(/^\/+/, ""));
-            if (diskRel) {
-              const diskPath = path.join(process.cwd(), "public", diskRel);
-              const baseName = path.basename(diskPath).replace(/^\d+_/, "");
-              if (fs.existsSync(diskPath) && !added.has(baseName)) {
-                added.add(baseName);
-                entries.push({
-                  path: baseName,
-                  data: fs.readFileSync(diskPath),
-                });
-              }
+          const storageKey = extractStorageKeyFromUrl(imgPath);
+          if (storageKey) {
+            const data = await getObject(storageKey);
+            const baseName = path.basename(storageKey).replace(/^\d+_/, "");
+            if (data && !added.has(baseName)) {
+              added.add(baseName);
+              entries.push({ path: baseName, data });
             }
           }
         }
@@ -135,17 +128,18 @@ export async function GET(req: NextRequest) {
     }
 
     // 3. Download compiled PDF
-    if (paper.pdfUrl && paper.pdfUrl.split("?")[0].endsWith(".pdf")) {
-      const pdfFileName = path.basename(paper.pdfUrl.split("?")[0]);
-      const pdfFilePath = path.join(process.cwd(), "public", "pdfs", pdfFileName);
-      if (fs.existsSync(pdfFilePath)) {
-        const fileBuffer = fs.readFileSync(pdfFilePath);
-        return new NextResponse(new Uint8Array(fileBuffer), {
-          headers: {
-            "Content-Type": "application/pdf",
-            "Content-Disposition": `attachment; filename="${sanitizedTitle}.pdf"`,
-          },
-        });
+    if (paper.pdfUrl) {
+      const pdfKey = extractStorageKeyFromUrl(paper.pdfUrl);
+      if (pdfKey) {
+        const fileBuffer = await getObject(pdfKey);
+        if (fileBuffer) {
+          return new NextResponse(new Uint8Array(fileBuffer), {
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": `attachment; filename="${sanitizedTitle}.pdf"`,
+            },
+          });
+        }
       }
     }
 

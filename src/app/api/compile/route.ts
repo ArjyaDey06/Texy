@@ -10,6 +10,13 @@ import {
   isValidId,
   sanitizeRelativePath,
 } from "@/lib/server/auth";
+import {
+  listObjects,
+  getObject,
+  putObject,
+  deleteObject,
+  extractStorageKeyFromUrl,
+} from "@/lib/server/storage";
 import type { ProjectFile } from "@/types";
 
 const execFileAsync = promisify(execFile);
@@ -165,36 +172,35 @@ export async function POST(req: NextRequest) {
         useChapters: effectiveUseChapters,
       });
 
-    // Create isolated temp directory
+    // Create isolated temp directory in OS tmpdir
     const buildId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    tempDir = path.join(process.cwd(), ".compile_cache", buildId);
+    tempDir = path.join(os.tmpdir(), "texy_compile", buildId);
     fs.mkdirSync(tempDir, { recursive: true });
 
-    // Copy ONLY this workspace's uploaded assets (never other workspaces!)
+    // Copy ONLY this workspace's uploaded assets from storage (never other workspaces!)
     const ALLOWED_GRAPHIC_EXTS = new Set([
       ".png", ".jpg", ".jpeg", ".gif", ".webp", ".eps", ".pdf",
     ]);
-    const wsUploadDir = path.join(process.cwd(), "public", "uploads", workspaceId);
+    const wsPrefix = `uploads/${workspaceId}/`;
+    const wsObjects = await listObjects(wsPrefix);
+    const topLevelAssets = wsObjects.filter(
+      (obj) =>
+        !obj.key.slice(wsPrefix.length).startsWith("projects/") &&
+        ALLOWED_GRAPHIC_EXTS.has(path.extname(obj.key).toLowerCase())
+    );
 
-    if (fs.existsSync(wsUploadDir)) {
-      const entries = fs.readdirSync(wsUploadDir);
-      for (const file of entries) {
-        const srcPath = path.join(wsUploadDir, file);
-        try {
-          if (!fs.statSync(srcPath).isFile()) continue;
-        } catch {
-          continue;
+    await Promise.all(
+      topLevelAssets.map(async (obj) => {
+        const data = await getObject(obj.key);
+        if (!data || !tempDir) return;
+        const fileName = path.basename(obj.key);
+        fs.writeFileSync(path.join(tempDir, fileName), data);
+        const stripped = fileName.replace(/^\d+_/, "");
+        if (stripped !== fileName && !fs.existsSync(path.join(tempDir, stripped))) {
+          fs.writeFileSync(path.join(tempDir, stripped), data);
         }
-        const ext = path.extname(file).toLowerCase();
-        if (!ALLOWED_GRAPHIC_EXTS.has(ext)) continue;
-
-        fs.copyFileSync(srcPath, path.join(tempDir, file));
-        const stripped = file.replace(/^\d+_/, "");
-        if (stripped !== file && !fs.existsSync(path.join(tempDir, stripped))) {
-          fs.copyFileSync(srcPath, path.join(tempDir, stripped));
-        }
-      }
-    }
+      })
+    );
 
     // Write project files (either multi-file Overleaf bundle or single main.tex)
     let entryRelPath = "main.tex";
@@ -211,11 +217,11 @@ export async function POST(req: NextRequest) {
         const destPath = path.join(tempDir, safePath);
         fs.mkdirSync(path.dirname(destPath), { recursive: true });
 
-        if (pf.kind === "asset" && pf.url && pf.url.startsWith(`/uploads/${workspaceId}/`)) {
-          const diskRel = pf.url.replace(/^\/+/, "");
-          const srcDisk = path.join(process.cwd(), "public", diskRel);
-          if (fs.existsSync(srcDisk)) {
-            fs.copyFileSync(srcDisk, destPath);
+        if (pf.kind === "asset" && pf.url) {
+          const storageKey = extractStorageKeyFromUrl(pf.url);
+          if (storageKey && storageKey.startsWith(`uploads/${workspaceId}/`)) {
+            const data = await getObject(storageKey);
+            if (data) fs.writeFileSync(destPath, data);
           }
         } else if (typeof pf.content === "string") {
           const fileContent =
@@ -232,22 +238,19 @@ export async function POST(req: NextRequest) {
     } else {
       let resolvedLatex = preprocessLatex(latexCode);
 
-      // Rewrite /uploads/<workspaceId>/... paths in \includegraphics to local filenames
+      // Rewrite stored asset URLs in \includegraphics to local filenames
       const includeGraphicsRegex = /\\includegraphics(\[[^\]]*\])?\{([^}]+)\}/g;
       let match: RegExpExecArray | null;
       while ((match = includeGraphicsRegex.exec(latexCode)) !== null) {
         const imgPath = match[2].trim().replace(/^["']|["']$/g, "");
-        if (imgPath.startsWith(`/uploads/${workspaceId}/`)) {
-          const relFromPublic = imgPath.replace(/^\/+/, "");
-          const safeRel = sanitizeRelativePath(relFromPublic);
-          if (safeRel) {
-            const diskPath = path.join(process.cwd(), "public", safeRel);
-            if (fs.existsSync(diskPath)) {
-              const baseName = path.basename(diskPath);
-              const cleanName = baseName.replace(/^\d+_/, "");
-              fs.copyFileSync(diskPath, path.join(tempDir, cleanName));
-              resolvedLatex = resolvedLatex.split(imgPath).join(cleanName);
-            }
+        const storageKey = extractStorageKeyFromUrl(imgPath);
+        if (storageKey && storageKey.startsWith(`uploads/${workspaceId}/`)) {
+          const data = await getObject(storageKey);
+          if (data) {
+            const baseName = path.basename(storageKey);
+            const cleanName = baseName.replace(/^\d+_/, "");
+            fs.writeFileSync(path.join(tempDir, cleanName), data);
+            resolvedLatex = resolvedLatex.split(imgPath).join(cleanName);
           }
         }
       }
@@ -258,21 +261,6 @@ export async function POST(req: NextRequest) {
     const entryFullPath = path.join(tempDir, entryRelPath);
     const entryDir = path.dirname(entryFullPath);
     const entryStem = path.basename(entryRelPath, path.extname(entryRelPath));
-
-    const publicPdfDir = path.join(process.cwd(), "public", "pdfs");
-    fs.mkdirSync(publicPdfDir, { recursive: true });
-
-    // Clean up previous PDFs for this paperId so disk doesn't fill up
-    try {
-      for (const existing of fs.readdirSync(publicPdfDir)) {
-        if (existing.startsWith(`${paperId}_`) && existing.endsWith(".pdf")) {
-          fs.unlinkSync(path.join(publicPdfDir, existing));
-        }
-      }
-    } catch {}
-
-    const pdfFileName = `${paperId}_${Date.now()}.pdf`;
-    const targetPdfPath = path.join(publicPdfDir, pdfFileName);
 
     let compileSuccess = false;
     let compileLogs = "";
@@ -298,6 +286,7 @@ export async function POST(req: NextRequest) {
         process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"),
     };
 
+    let generatedPdfPath: string | null = null;
     try {
       if (compiler === "tectonic") {
         const tectonicBin = findTectonicBinary() || "tectonic";
@@ -321,7 +310,6 @@ export async function POST(req: NextRequest) {
           maxBuffer: 10 * 1024 * 1024,
         });
 
-        // Run bibtex if a .bib file exists in the project
         const hasBib =
           hasProjectFiles &&
           (projectFiles as ProjectFile[]).some((f) => f.kind === "bib");
@@ -344,9 +332,9 @@ export async function POST(req: NextRequest) {
         compileLogs = [stdout, stderr].filter(Boolean).join("\n");
       }
 
-      const generatedPdf = path.join(entryDir, `${entryStem}.pdf`);
-      if (fs.existsSync(generatedPdf)) {
-        fs.copyFileSync(generatedPdf, targetPdfPath);
+      const candidatePdf = path.join(entryDir, `${entryStem}.pdf`);
+      if (fs.existsSync(candidatePdf)) {
+        generatedPdfPath = candidatePdf;
         compileSuccess = true;
       }
     } catch (cmdErr: any) {
@@ -354,9 +342,9 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
         .join("\n");
 
-      const generatedPdf = path.join(entryDir, `${entryStem}.pdf`);
-      if (fs.existsSync(generatedPdf)) {
-        fs.copyFileSync(generatedPdf, targetPdfPath);
+      const candidatePdf = path.join(entryDir, `${entryStem}.pdf`);
+      if (fs.existsSync(candidatePdf)) {
+        generatedPdfPath = candidatePdf;
         compileSuccess = true;
       }
     }
@@ -371,7 +359,7 @@ export async function POST(req: NextRequest) {
 
     const stats = parseLogStats(compileLogs);
 
-    if (!compileSuccess) {
+    if (!compileSuccess || !generatedPdfPath) {
       return NextResponse.json(
         {
           success: false,
@@ -384,9 +372,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Remove previous PDFs for this paperId in storage, then upload new PDF
+    try {
+      const oldPdfs = await listObjects(`pdfs/${paperId}_`);
+      await Promise.all(
+        oldPdfs
+          .filter((o) => o.key.endsWith(".pdf"))
+          .map((o) => deleteObject(o.key))
+      );
+    } catch {}
+
+    const pdfKey = `pdfs/${paperId}_${Date.now()}.pdf`;
+    const pdfBuffer = fs.readFileSync(generatedPdfPath);
+    const pdfUrl = await putObject(pdfKey, pdfBuffer, "application/pdf");
+
     return NextResponse.json({
       success: true,
-      pdfUrl: `/pdfs/${pdfFileName}?t=${Date.now()}`,
+      pdfUrl,
       downloadUrl: `/api/compile/download?paperId=${paperId}&format=pdf`,
       latexCode,
       logs: compileLogs,
