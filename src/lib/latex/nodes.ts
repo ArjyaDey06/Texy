@@ -1,8 +1,11 @@
-import { escapeLatex } from "./escape";
+import { escapeLatex, escapeLatexPreservingMath } from "./escape";
 
 export interface NodeSerializerContext {
   depth: number;
   inTable?: boolean;
+  useChapters?: boolean;
+  figureCount: number;
+  tableCount: number;
 }
 
 export function serializeMark(markType: string, text: string, attrs?: any): string {
@@ -38,7 +41,7 @@ export function serializeInlineContent(nodes: any[]): string {
   return nodes
     .map((node) => {
       if (node.type === "text") {
-        let content = escapeLatex(node.text || "");
+        let content = escapeLatexPreservingMath(node.text || "");
         if (node.marks && Array.isArray(node.marks)) {
           // Check for code marks first to not double-escape math
           const isCode = node.marks.some((m: any) => m.type === "code");
@@ -58,19 +61,56 @@ export function serializeInlineContent(nodes: any[]): string {
     .join("");
 }
 
-export function serializeHeading(node: any): string {
+/**
+ * Strips manual numbering prefixes like "Chapter 1: ", "1. ", "1.1 ", etc.
+ * so LaTeX's native \chapter, \section, \subsection counters number them cleanly without duplication.
+ */
+export function stripManualHeadingNumber(rawHeading: string): string {
+  return rawHeading
+    .replace(/^(?:chapter\s+\d+\s*[:.\-–—]?\s*)/i, "")
+    .replace(/^\d+(?:\.\d+)*\.?\s+/, "")
+    .trim() || rawHeading.trim();
+}
+
+export function serializeHeading(node: any, useChapters = false): string {
   const level = node.attrs?.level || 1;
-  const content = serializeInlineContent(node.content);
+  const rawContent = serializeInlineContent(node.content);
+  const cleanTitle = stripManualHeadingNumber(rawContent);
+  const labelSlug = cleanTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "sec";
+
+  const isFrontMatter = /^(?:title\s*page|approval\s*sheet|certificate|acknowledgement|acknowledgments|declaration|abstract|list\s*of\s*abbreviations|abbreviations|bibliography)$/i.test(cleanTitle.trim());
+
+  if (useChapters) {
+    switch (level) {
+      case 1:
+        if (isFrontMatter) {
+          if (/^title\s*page$/i.test(cleanTitle.trim())) {
+            return `\\thispagestyle{empty}\n\n`;
+          }
+          return `\\chapter*{${cleanTitle}}\n\\addcontentsline{toc}{chapter}{${cleanTitle}}\n\n`;
+        }
+        return `\\chapter{${cleanTitle}}\n\\label{chap:${labelSlug}}\n\n`;
+      case 2:
+        return `\\section{${cleanTitle}}\n\\label{sec:${labelSlug}}\n\n`;
+      case 3:
+        return `\\subsection{${cleanTitle}}\n\\label{subsec:${labelSlug}}\n\n`;
+      default:
+        return `\\subsubsection{${cleanTitle}}\n\n`;
+    }
+  }
 
   switch (level) {
     case 1:
-      return `\\section{${content}}\n\n`;
+      return `\\section{${cleanTitle}}\n\\label{sec:${labelSlug}}\n\n`;
     case 2:
-      return `\\subsection{${content}}\n\n`;
+      return `\\subsection{${cleanTitle}}\n\\label{subsec:${labelSlug}}\n\n`;
     case 3:
-      return `\\subsubsection{${content}}\n\n`;
+      return `\\subsubsection{${cleanTitle}}\n\n`;
     default:
-      return `\\paragraph{${content}}\n\n`;
+      return `\\paragraph{${cleanTitle}}\n\n`;
   }
 }
 
@@ -85,8 +125,13 @@ export function serializeParagraph(node: any): string {
   }
 
   // Check if paragraph starts with "Abstract:"
-  if (content.toLowerCase().startsWith("\\textbf{abstract:}") || content.toLowerCase().startsWith("abstract:")) {
-    const abstractBody = content.replace(/^(\\textbf{abstract:}|abstract:)/i, "").trim();
+  if (
+    content.toLowerCase().startsWith("\\textbf{abstract:}") ||
+    content.toLowerCase().startsWith("abstract:")
+  ) {
+    const abstractBody = content
+      .replace(/^(\\textbf\{abstract:\}|abstract:)/i, "")
+      .trim();
     return `\\begin{abstract}\n${abstractBody}\n\\end{abstract}\n\n`;
   }
 
@@ -132,23 +177,33 @@ export function serializeCodeBlock(node: any): string {
   return `\\begin{verbatim}\n${code}\n\\end{verbatim}\n\n`;
 }
 
-export function serializeImage(node: any): string {
+export function serializeImage(node: any, figNum = 1): string {
   const src = node.attrs?.src || "";
-  const alt = escapeLatex(node.attrs?.alt || "Figure");
-  const caption = escapeLatex(node.attrs?.title || alt);
+  const rawAlt = (node.attrs?.alt || "Figure").replace(/^Figure\s*\d*(?:\.\d+)?\s*[:.\-]?\s*/i, "");
+  const rawTitle = (node.attrs?.title || rawAlt || "Diagram").replace(/^Figure\s*\d*(?:\.\d+)?\s*[:.\-]?\s*/i, "");
 
-  return `\\begin{figure}[htbp]
+  // If the image is an institute logo, insignia or crest, center it cleanly without a "Figure 1.1: Logo" caption
+  const isLogo = /logo|insignia|crest|emblem/i.test(rawAlt) || /logo|insignia|crest|emblem/i.test(rawTitle) || /logo/i.test(src);
+  if (isLogo) {
+    return `\\begin{center}
+  \\includegraphics[width=0.35\\linewidth]{${src}}
+\\end{center}\n\n`;
+  }
+
+  const caption = escapeLatex(rawTitle || rawAlt || `Figure ${figNum}`);
+
+  return `\\begin{figure}[H]
   \\centering
-  \\includegraphics[width=0.85\\linewidth]{${src}}
+  \\includegraphics[width=0.82\\linewidth]{${src}}
   \\caption{${caption}}
+  \\label{fig:fig_${figNum}}
 \\end{figure}\n\n`;
 }
 
-export function serializeTable(node: any): string {
+export function serializeTable(node: any, tabNum = 1, customCaption?: string): string {
   const rows = node.content || [];
   if (rows.length === 0) return "";
 
-  // Inspect column count from first row
   const firstRowCells = rows[0]?.content || [];
   const colCount = firstRowCells.length || 1;
   const colSpec = "l".repeat(colCount).split("").join(" | ");
@@ -163,8 +218,27 @@ export function serializeTable(node: any): string {
     return "  " + cells.join(" & ") + " \\\\";
   });
 
-  return `\\begin{table}[htbp]
+  // Infer a descriptive table caption if none was explicitly provided
+  let captionText = customCaption;
+  if (!captionText) {
+    const headers = firstRowCells
+      .map((cell: any) =>
+        (cell.content || [])
+          .map((p: any) => (p.content || []).map((t: any) => t.text || "").join(""))
+          .join(" ")
+          .trim()
+      )
+      .filter(Boolean);
+    captionText =
+      headers.length > 0
+        ? escapeLatex(`Summary of ${headers.slice(0, 3).join(", ")}`)
+        : `Data Table ${tabNum}`;
+  }
+
+  return `\\begin{table}[H]
   \\centering
+  \\caption{${captionText}}
+  \\label{tab:tab_${tabNum}}
   \\begin{tabular}{| ${colSpec} |}
   \\hline
 ${latexRows.join("\n  \\hline\n")}

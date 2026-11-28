@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { getInviteByToken, acceptInvite } from "@/lib/workspace";
 import { WorkspaceInvite } from "@/types";
-import { Users, CheckCircle2, XCircle, Loader2, ArrowRight } from "lucide-react";
+import { Users, Loader2, ArrowRight } from "lucide-react";
 
 export default function InviteAcceptPage() {
   const params = useParams();
@@ -60,26 +60,26 @@ export default function InviteAcceptPage() {
 
   if (loading || authLoading) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-zinc-950 text-white">
-        <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
+      <div className="h-screen w-full flex items-center justify-center bg-[#09090b] text-white">
+        <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-zinc-950 p-4 font-sans text-zinc-100">
-      <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-2xl p-8 shadow-2xl text-center space-y-6">
-        <div className="h-12 w-12 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center mx-auto shadow-lg shadow-indigo-600/10">
-          <Users className="h-6 w-6" />
+    <div className="min-h-screen w-full flex items-center justify-center bg-[#09090b] p-4 font-sans text-zinc-100 selection:bg-indigo-600/30">
+      <div className="max-w-md w-full bg-[#121214] border border-[#222226] rounded-xl p-8 shadow-2xl text-center space-y-6">
+        <div className="h-10 w-10 rounded-lg bg-[#18181b] border border-[#27272a] text-zinc-300 flex items-center justify-center mx-auto">
+          <Users className="h-5 w-5" />
         </div>
 
         {error ? (
           <div className="space-y-3">
-            <h2 className="text-lg font-bold text-white">Invitation Unavailable</h2>
+            <h2 className="text-base font-bold text-white">Invitation Unavailable</h2>
             <p className="text-xs text-zinc-400">{error}</p>
             <button
               onClick={() => router.push("/")}
-              className="mt-4 px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white font-medium"
+              className="mt-3 px-4 py-2 rounded-lg bg-[#18181b] hover:bg-[#202025] text-xs text-white font-medium border border-[#27272a]"
             >
               Go to Home
             </button>
@@ -87,17 +87,17 @@ export default function InviteAcceptPage() {
         ) : invite ? (
           <div className="space-y-4">
             <div>
-              <h2 className="text-xl font-bold text-white tracking-tight">
+              <h2 className="text-lg font-bold text-white tracking-tight">
                 You've been invited!
               </h2>
               <p className="text-xs text-zinc-400 mt-1">
                 <span className="font-semibold text-zinc-200">{invite.invitedByName}</span> invited
                 you to collaborate in:
               </p>
-              <div className="mt-3 p-3 bg-zinc-950 border border-zinc-800 rounded-xl">
+              <div className="mt-3 p-3 bg-[#18181b] border border-[#27272a] rounded-lg">
                 <p className="text-sm font-semibold text-white">{invite.workspaceName}</p>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  Assigned Role: <span className="font-mono text-indigo-400">{invite.role}</span>
+                <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
+                  Assigned Role: <span className="text-zinc-200 font-semibold">{invite.role}</span>
                 </p>
               </div>
             </div>
@@ -109,7 +109,7 @@ export default function InviteAcceptPage() {
                 </p>
                 <button
                   onClick={() => signInWithGoogle()}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-lg transition"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-sm transition cursor-pointer"
                 >
                   Sign in with Google
                 </button>
@@ -122,13 +122,13 @@ export default function InviteAcceptPage() {
                 <button
                   onClick={handleAccept}
                   disabled={isAccepting}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 transition disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-sm transition disabled:opacity-50 cursor-pointer"
                 >
                   {isAccepting ? (
                     "Joining Workspace..."
                   ) : (
                     <>
-                      Accept & Join Workspace
+                      <span>Accept & Join Workspace</span>
                       <ArrowRight className="h-4 w-4" />
                     </>
                   )}

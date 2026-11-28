@@ -11,6 +11,7 @@ import {
   collectionGroup,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getAllWorkspaceFiles } from "@/lib/assets";
 import {
   Workspace,
   WorkspaceMember,
@@ -18,6 +19,13 @@ import {
   WorkspaceInvite,
   UserProfile,
 } from "@/types";
+
+export interface WorkspaceWithStats extends Workspace {
+  papersCount: number;
+  assetsCount: number;
+  membersCount: number;
+  myRole: WorkspaceRole;
+}
 
 export const PERMISSIONS = {
   OWNER: {
@@ -106,33 +114,94 @@ export async function createWorkspace(
 
 export async function getUserWorkspaces(uid: string): Promise<Workspace[]> {
   try {
-    // Query membership collection group
-    const membersQuery = query(
-      collectionGroup(db, "members"),
-      where("uid", "==", uid)
-    );
-    const snap = await getDocs(membersQuery);
-    const workspaceIds = snap.docs.map((docSnap) => {
-      // Doc path is workspaces/{workspaceId}/members/{uid}
-      const parts = docSnap.ref.path.split("/");
-      return parts[1];
-    });
+    const workspacesMap = new Map<string, Workspace>();
 
-    const uniqueIds = Array.from(new Set(workspaceIds));
-    const workspaces: Workspace[] = [];
-
-    for (const wsId of uniqueIds) {
-      const wsDoc = await getDoc(doc(db, "workspaces", wsId));
-      if (wsDoc.exists()) {
-        workspaces.push(wsDoc.data() as Workspace);
-      }
+    // 1. Direct query: Workspaces owned by user (never requires collectionGroup index)
+    try {
+      const ownerQuery = query(
+        collection(db, "workspaces"),
+        where("ownerId", "==", uid)
+      );
+      const ownerSnap = await getDocs(ownerQuery);
+      ownerSnap.docs.forEach((d) => {
+        workspacesMap.set(d.id, d.data() as Workspace);
+      });
+    } catch (ownerErr) {
+      console.warn("Direct owner query error:", ownerErr);
     }
 
-    return workspaces.sort((a, b) => b.updatedAt - a.updatedAt);
+    // 2. Query membership subcollections across all workspaces (requires collectionGroup index for full collaborator access)
+    try {
+      const membersQuery = query(
+        collectionGroup(db, "members"),
+        where("uid", "==", uid)
+      );
+      const snap = await getDocs(membersQuery);
+      for (const docSnap of snap.docs) {
+        const parts = docSnap.ref.path.split("/");
+        const wsId = parts[1];
+        if (wsId && !workspacesMap.has(wsId)) {
+          const wsDoc = await getDoc(doc(db, "workspaces", wsId));
+          if (wsDoc.exists()) {
+            workspacesMap.set(wsId, wsDoc.data() as Workspace);
+          }
+        }
+      }
+    } catch (indexErr: any) {
+      // Gracefully catch index requirement error so app continues functioning
+      console.warn(
+        "Firestore collectionGroup('members') index pending. Falling back to owned workspaces.",
+        indexErr.message
+      );
+    }
+
+    const list = Array.from(workspacesMap.values());
+    return list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   } catch (err) {
     console.error("Error fetching user workspaces:", err);
     return [];
   }
+}
+
+export async function getUserWorkspacesWithStats(
+  uid: string
+): Promise<WorkspaceWithStats[]> {
+  const workspaces = await getUserWorkspaces(uid);
+  const results = await Promise.all(
+    workspaces.map(async (ws) => {
+      try {
+        const [papersSnap, assets, members] = await Promise.all([
+          getDocs(query(collection(db, "papers"), where("workspaceId", "==", ws.id))).catch(
+            () => ({ size: 0 })
+          ),
+          getAllWorkspaceFiles(ws.id).catch(() => []),
+          getWorkspaceMembers(ws.id).catch(() => []),
+        ]);
+        const me = (members as WorkspaceMember[]).find((m) => m.uid === uid);
+        const myRole: WorkspaceRole =
+          ws.ownerId === uid
+            ? "OWNER"
+            : (me?.role as WorkspaceRole) || "EDITOR";
+
+        return {
+          ...ws,
+          papersCount: (papersSnap as any).size || 0,
+          assetsCount: assets.length || 0,
+          membersCount: Math.max((members as WorkspaceMember[]).length || 0, 1),
+          myRole,
+        };
+      } catch {
+        return {
+          ...ws,
+          papersCount: 0,
+          assetsCount: 0,
+          membersCount: 1,
+          myRole: (ws.ownerId === uid ? "OWNER" : "EDITOR") as WorkspaceRole,
+        };
+      }
+    })
+  );
+  return results;
 }
 
 export async function getWorkspace(
@@ -235,4 +304,58 @@ export async function acceptInvite(
   });
 
   return invite;
+}
+
+export async function deleteWorkspace(workspaceId: string): Promise<void> {
+  // 1. Delete all papers (and their files subcollections) belonging to this workspace
+  const papersQuery = query(collection(db, "papers"), where("workspaceId", "==", workspaceId));
+  const papersSnap = await getDocs(papersQuery);
+  const paperDeletions = papersSnap.docs.map(async (docSnap) => {
+    const subFilesSnap = await getDocs(collection(db, `papers/${docSnap.id}/files`));
+    await Promise.all(
+      subFilesSnap.docs.map((sf) =>
+        deleteDoc(doc(db, `papers/${docSnap.id}/files`, sf.id))
+      )
+    );
+    await deleteDoc(doc(db, "papers", docSnap.id));
+  });
+
+  // 2. Delete all asset files belonging to this workspace
+  const filesQuery = query(collection(db, "files"), where("workspaceId", "==", workspaceId));
+  const filesSnap = await getDocs(filesQuery);
+  const fileDeletions = filesSnap.docs.map((docSnap) =>
+    deleteDoc(doc(db, "files", docSnap.id))
+  );
+
+  // 3. Delete all asset folders belonging to this workspace
+  const foldersQuery = query(collection(db, "folders"), where("workspaceId", "==", workspaceId));
+  const foldersSnap = await getDocs(foldersQuery);
+  const folderDeletions = foldersSnap.docs.map((docSnap) =>
+    deleteDoc(doc(db, "folders", docSnap.id))
+  );
+
+  // 4. Delete all members in subcollection
+  const membersQuery = collection(db, `workspaces/${workspaceId}/members`);
+  const membersSnap = await getDocs(membersQuery);
+  const memberDeletions = membersSnap.docs.map((docSnap) =>
+    deleteDoc(doc(db, `workspaces/${workspaceId}/members`, docSnap.id))
+  );
+
+  // 5. Delete all pending invites
+  const invitesQuery = query(collection(db, "invites"), where("workspaceId", "==", workspaceId));
+  const invitesSnap = await getDocs(invitesQuery);
+  const inviteDeletions = invitesSnap.docs.map((docSnap) =>
+    deleteDoc(doc(db, "invites", docSnap.id))
+  );
+
+  await Promise.all([
+    ...paperDeletions,
+    ...fileDeletions,
+    ...folderDeletions,
+    ...memberDeletions,
+    ...inviteDeletions,
+  ]);
+
+  // 6. Delete the workspace document itself
+  await deleteDoc(doc(db, "workspaces", workspaceId));
 }

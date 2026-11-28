@@ -65,6 +65,20 @@ export interface AssetFile {
   updatedAt: number;
 }
 
+export interface ProjectFile {
+  id?: string;
+  paperId?: string;
+  workspaceId?: string;
+  path: string;
+  kind: "tex" | "bib" | "style" | "asset" | "other";
+  content?: string;
+  contentJson?: any;
+  url?: string;
+  editable?: boolean;
+  isMain?: boolean;
+  updatedAt?: number;
+}
+
 export interface Paper {
   id: string;
   workspaceId: string;
@@ -72,8 +86,14 @@ export interface Paper {
   templateId: string;
   contentJson?: any;
   latexCode?: string;
+  mainFile?: string;
+  projectBundleId?: string;
+  projectFiles?: ProjectFile[];
   pdfUrl?: string;
   lastCompiledAt?: number;
+  autoIndex?: boolean;
+  useChapters?: boolean;
+  customPreamble?: string;
   createdBy: string;
   createdAt: number;
   updatedAt: number;
@@ -83,7 +103,7 @@ export interface PaperTemplate {
   id: string;
   name: string;
   description: string;
-  category: "academic" | "conference" | "journal";
+  category: "academic" | "conference" | "journal" | "thesis" | "custom";
   previewImage?: string;
 }
 

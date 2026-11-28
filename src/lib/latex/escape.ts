@@ -10,3 +10,26 @@ export function escapeLatex(text: string): string {
     .replace(/~/g, "\\textasciitilde{}")
     .replace(/\^/g, "\\textasciicircum{}");
 }
+
+/**
+ * Escapes LaTeX text while preserving inline math ($...$) and display math ($$...$$).
+ */
+export function escapeLatexPreservingMath(text: string): string {
+  if (!text) return "";
+  const parts = text.split(
+    /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^$\n]+?\$|\\\([\s\S]*?\\\))/g
+  );
+  return parts
+    .map((part) => {
+      if (
+        (part.startsWith("$$") && part.endsWith("$$")) ||
+        (part.startsWith("\\[") && part.endsWith("\\]")) ||
+        (part.startsWith("$") && part.endsWith("$")) ||
+        (part.startsWith("\\(") && part.endsWith("\\)"))
+      ) {
+        return part;
+      }
+      return escapeLatex(part);
+    })
+    .join("");
+}

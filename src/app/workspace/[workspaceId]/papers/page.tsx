@@ -5,10 +5,14 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { useAuth } from "@/contexts/AuthContext";
-import { getWorkspacePapers, createPaper, deletePaper, PAPER_TEMPLATES } from "@/lib/papers";
+import { getWorkspacePapers, createPaper, updatePaperContent, deletePaper, PAPER_TEMPLATES } from "@/lib/papers";
 import { getWorkspaceMembers } from "@/lib/workspace";
+import { saveExtractedAssetsToDb } from "@/lib/assets";
+import { replaceAllPaperFiles } from "@/lib/projectFiles";
+import { authFetch } from "@/lib/authFetch";
 import { Paper, WorkspaceMember } from "@/types";
 import { formatDate } from "@/lib/utils";
+import { serializeDocumentToLatex } from "@/lib/latex/serializer";
 import {
   FileText,
   Plus,
@@ -17,7 +21,7 @@ import {
   Clock,
   Search,
   Loader2,
-  Layers,
+  Upload,
 } from "lucide-react";
 
 export default function WorkspacePapersPage() {
@@ -35,8 +39,10 @@ export default function WorkspacePapersPage() {
   // Modal
   const [isNewPaperModalOpen, setIsNewPaperModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [templateId, setTemplateId] = useState("standard-preprint");
+  const [templateId, setTemplateId] = useState("thesis-report");
   const [isCreating, setIsCreating] = useState(false);
+  const [isImportingZip, setIsImportingZip] = useState(false);
+  const zipInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (workspaceId) {
@@ -81,6 +87,77 @@ export default function WorkspacePapersPage() {
     }
   };
 
+  const handleUploadZipOrTexToCreatePaper = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+
+    setIsImportingZip(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("workspaceId", workspaceId);
+
+      const res = await authFetch("/api/templates/import", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to import .zip/.tex");
+
+      const importedTitle =
+        data.title || file.name.replace(/\.(zip|tex)$/i, "") || "Imported Paper";
+      const importedTpl = data.templateId || "university-blackbook";
+      const importedChapters = Boolean(data.useChapters);
+      const importedJson = data.contentJson;
+      const importedPreamble = data.customPreamble;
+
+      // Create the paper in Firestore and populate with the extracted template content
+      const created = await createPaper(
+        workspaceId,
+        importedTitle,
+        importedTpl,
+        user.uid
+      );
+      const generatedTex =
+        data.rawLatex ||
+        serializeDocumentToLatex(importedJson, {
+          templateId: importedTpl,
+          title: importedTitle,
+          autoIndex: true,
+          useChapters: importedChapters,
+          customPreamble: importedPreamble,
+        });
+
+      await updatePaperContent(created.id, importedJson, generatedTex, {
+        title: importedTitle,
+        templateId: importedTpl,
+        autoIndex: true,
+        useChapters: importedChapters,
+        customPreamble: importedPreamble,
+        mainFile: data.mainFile || "main.tex",
+        projectBundleId: data.projectBundleId,
+      });
+
+      if (Array.isArray(data.projectFiles) && data.projectFiles.length > 0) {
+        await replaceAllPaperFiles(created.id, workspaceId, data.projectFiles);
+      }
+
+      if (Array.isArray(data.extractedAssets) && data.extractedAssets.length > 0) {
+        await saveExtractedAssetsToDb(workspaceId, data.extractedAssets, user.uid);
+      }
+
+      setIsNewPaperModalOpen(false);
+      router.push(`/workspace/${workspaceId}/paper/${created.id}`);
+    } catch (err: any) {
+      alert("Import error: " + err.message);
+    } finally {
+      setIsImportingZip(false);
+      if (zipInputRef.current) zipInputRef.current.value = "";
+    }
+  };
+
   const handleDeletePaper = async (paperId: string, title: string, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -102,32 +179,55 @@ export default function WorkspacePapersPage() {
     <AppShell>
       <div className="p-8 max-w-6xl mx-auto w-full space-y-6">
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight">Research Papers</h1>
-            <p className="text-xs text-zinc-400 mt-1">
+            <p className="text-xs text-zinc-400 mt-0.5">
               Collaboratively write and compile research papers with automated LaTeX formatting.
             </p>
           </div>
 
-          <button
-            onClick={() => setIsNewPaperModalOpen(true)}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition self-start sm:self-auto"
-          >
-            <Plus className="h-4 w-4" />
-            New Paper
-          </button>
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            <input
+              ref={zipInputRef}
+              type="file"
+              accept=".zip,.tex"
+              onChange={handleUploadZipOrTexToCreatePaper}
+              className="hidden"
+            />
+            <button
+              onClick={() => zipInputRef.current?.click()}
+              disabled={isImportingZip}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/[0.1] text-zinc-200 text-xs font-semibold transition cursor-pointer"
+              title="Upload a .zip folder (like your college Black Book format) or .tex file to start a paper"
+            >
+              {isImportingZip ? (
+                <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+              ) : (
+                <Upload className="h-4 w-4 text-indigo-400" />
+              )}
+              <span>{isImportingZip ? "Importing..." : "Upload .zip / .tex"}</span>
+            </button>
+
+            <button
+              onClick={() => setIsNewPaperModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              <span>New Paper</span>
+            </button>
+          </div>
         </div>
 
-        {/* SEARCH */}
+        {/* SEARCH BAR */}
         <div className="relative max-w-md">
-          <Search className="h-4 w-4 absolute left-3 top-2.5 text-zinc-500" />
+          <Search className="h-4 w-4 absolute left-3.5 top-2.5 text-zinc-500" />
           <input
             type="text"
             placeholder="Search papers by title..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-zinc-900 border border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-indigo-500"
+            className="w-full glass-input rounded-xl pl-10 pr-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
           />
         </div>
 
@@ -137,16 +237,16 @@ export default function WorkspacePapersPage() {
             <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
           </div>
         ) : filteredPapers.length === 0 ? (
-          <div className="p-12 text-center border border-zinc-800/80 rounded-xl bg-zinc-900/20">
-            <FileText className="h-10 w-10 text-zinc-700 mx-auto mb-2" />
-            <p className="text-sm font-medium text-zinc-300">No papers found</p>
-            <p className="text-xs text-zinc-500 mt-1 mb-4">
+          <div className="p-14 text-center glass-card rounded-2xl border-dashed">
+            <FileText className="h-10 w-10 text-zinc-600 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-zinc-300">No papers found</p>
+            <p className="text-xs text-zinc-500 mt-1 mb-5">
               {searchQuery ? "Try a different search term" : "Create your first paper to begin"}
             </p>
             {!searchQuery && (
               <button
                 onClick={() => setIsNewPaperModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer"
               >
                 Create Paper
               </button>
@@ -158,11 +258,11 @@ export default function WorkspacePapersPage() {
               <div
                 key={paper.id}
                 onClick={() => router.push(`/workspace/${workspaceId}/paper/${paper.id}`)}
-                className="group relative cursor-pointer p-5 rounded-xl bg-zinc-900/50 border border-zinc-800 hover:border-indigo-500/50 transition flex flex-col justify-between"
+                className="group relative cursor-pointer p-5 rounded-2xl glass-card flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700 uppercase tracking-wider font-mono">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800/80 text-zinc-300 border border-white/[0.06] uppercase tracking-wider font-mono">
                       {paper.templateId || "preprint"}
                     </span>
 
@@ -170,25 +270,26 @@ export default function WorkspacePapersPage() {
                       <button
                         onClick={(e) => handleDeletePaper(paper.id, paper.title, e)}
                         title="Delete Paper"
-                        className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 transition"
+                        className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 transition cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
 
-                  <h3 className="text-sm font-semibold text-white group-hover:text-indigo-400 transition line-clamp-2">
+                  <h3 className="text-sm font-bold text-white group-hover:text-indigo-400 transition-colors line-clamp-2">
                     {paper.title}
                   </h3>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-500">
-                  <span className="flex items-center gap-1 text-[11px]">
+                <div className="mt-5 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-500">
+                  <span className="flex items-center gap-1.5 text-[11px] font-mono">
                     <Clock className="h-3 w-3" />
                     {formatDate(paper.updatedAt)}
                   </span>
-                  <span className="text-[11px] text-indigo-400 group-hover:translate-x-0.5 transition flex items-center gap-1">
-                    Open <ExternalLink className="h-3 w-3" />
+                  <span className="text-[11px] text-indigo-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                    <span>Open</span>
+                    <ExternalLink className="h-3 w-3" />
                   </span>
                 </div>
               </div>
@@ -198,15 +299,26 @@ export default function WorkspacePapersPage() {
 
         {/* MODAL */}
         {isNewPaperModalOpen && (
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-lg w-full p-6 shadow-2xl">
-              <h3 className="text-base font-semibold text-white mb-1">
-                New Research Paper
-              </h3>
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <div className="glass-panel border border-white/[0.1] rounded-2xl max-w-lg w-full p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-base font-bold text-white">
+                  New Research Paper
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => zipInputRef.current?.click()}
+                  disabled={isImportingZip}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-semibold transition cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{isImportingZip ? "Importing..." : "Import from .zip / .tex"}</span>
+                </button>
+              </div>
               <form onSubmit={handleCreatePaper} className="space-y-4 mt-4">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
-                    Paper Title
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                    Paper Title <span className="text-indigo-400">*</span>
                   </label>
                   <input
                     type="text"
@@ -214,26 +326,26 @@ export default function WorkspacePapersPage() {
                     placeholder="e.g. Robust Optimization under Non-convex Constraints"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    className="w-full glass-input rounded-xl px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-zinc-300 mb-2">
-                    Template Format
+                  <label className="block text-xs font-semibold text-zinc-300 mb-2">
+                    Academic Template Format
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {PAPER_TEMPLATES.map((tpl) => (
                       <div
                         key={tpl.id}
                         onClick={() => setTemplateId(tpl.id)}
-                        className={`p-2.5 rounded-lg border cursor-pointer transition ${
+                        className={`p-3 rounded-xl border cursor-pointer transition-all ${
                           templateId === tpl.id
-                            ? "bg-indigo-600/15 border-indigo-500 text-white"
-                            : "bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:border-zinc-700"
+                            ? "bg-indigo-600/15 border-indigo-500 text-white shadow-md shadow-indigo-600/10"
+                            : "glass-card text-zinc-400 hover:border-white/[0.15]"
                         }`}
                       >
-                        <p className="text-xs font-semibold text-zinc-200">{tpl.name}</p>
+                        <p className="text-xs font-bold text-zinc-200">{tpl.name}</p>
                         <p className="text-[10px] text-zinc-500 mt-1 line-clamp-2">
                           {tpl.description}
                         </p>
@@ -242,7 +354,7 @@ export default function WorkspacePapersPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-3 border-t border-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => setIsNewPaperModalOpen(false)}
@@ -253,7 +365,7 @@ export default function WorkspacePapersPage() {
                   <button
                     type="submit"
                     disabled={isCreating || !newTitle.trim()}
-                    className="px-4 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition disabled:opacity-50"
+                    className="px-4 py-2 text-xs rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 text-white font-semibold transition disabled:opacity-50 cursor-pointer"
                   >
                     {isCreating ? "Creating..." : "Create Paper"}
                   </button>

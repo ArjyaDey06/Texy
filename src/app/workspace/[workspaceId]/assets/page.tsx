@@ -10,19 +10,17 @@ import {
   createFolder,
   deleteFolder,
   deleteFile,
+  uploadAndSaveAsset,
 } from "@/lib/assets";
 import { AssetFolder, AssetFile } from "@/types";
-import { formatBytes, formatDate } from "@/lib/utils";
+import { formatBytes } from "@/lib/utils";
 import {
   Folder,
   FolderPlus,
   Upload,
-  File,
-  ImageIcon,
   Trash2,
   Download,
   ChevronRight,
-  ExternalLink,
   Loader2,
   FileText,
 } from "lucide-react";
@@ -101,29 +99,14 @@ export default function WorkspaceAssetsPage() {
     try {
       for (let i = 0; i < uploadedFiles.length; i++) {
         const file = uploadedFiles[i];
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("workspaceId", workspaceId);
-        if (currentFolderId) {
-          formData.append("folderId", currentFolderId);
-        }
-        formData.append("uploadedBy", user.uid);
-
-        const res = await fetch("/api/assets/upload", {
-          method: "POST",
-          body: formData,
-        });
-
-        if (!res.ok) {
-          const data = await res.json();
-          throw new Error(data.error || "Upload failed");
-        }
+        await uploadAndSaveAsset(workspaceId, file, currentFolderId, user.uid);
       }
       await loadAssets(currentFolderId);
     } catch (err: any) {
       alert("Failed to upload: " + err.message);
     } finally {
       setIsUploading(false);
+      e.target.value = "";
     }
   };
 
@@ -137,10 +120,10 @@ export default function WorkspaceAssetsPage() {
     }
   };
 
-  const handleDeleteFile = async (fileId: string, name: string) => {
+  const handleDeleteFile = async (fileId: string, name: string, fileUrl?: string) => {
     if (!confirm(`Delete file "${name}"?`)) return;
     try {
-      await deleteFile(fileId);
+      await deleteFile(fileId, fileUrl);
       await loadAssets(currentFolderId);
     } catch (err: any) {
       alert("Failed to delete file: " + err.message);
@@ -151,26 +134,26 @@ export default function WorkspaceAssetsPage() {
     <AppShell>
       <div className="p-8 max-w-6xl mx-auto w-full space-y-6">
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1f1f23]">
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight">Shared Asset Library</h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              Store figures, datasets, SVGs, and research supplements for your papers.
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Store figures, diagrams, SVGs, datasets, and research supplements for your team.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setIsFolderModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] hover:bg-[#18181b] border border-[#242428] text-zinc-300 hover:text-white text-xs font-semibold transition cursor-pointer"
             >
-              <FolderPlus className="h-4 w-4" />
-              New Folder
+              <FolderPlus className="h-4 w-4 text-amber-400" />
+              <span>New Folder</span>
             </button>
 
-            <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 cursor-pointer transition">
+            <label className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold shadow-sm cursor-pointer transition active:scale-[0.98]">
               <Upload className="h-4 w-4" />
-              {isUploading ? "Uploading..." : "Upload Asset"}
+              <span>{isUploading ? "Uploading..." : "Upload Asset"}</span>
               <input
                 type="file"
                 multiple
@@ -182,12 +165,12 @@ export default function WorkspaceAssetsPage() {
           </div>
         </div>
 
-        {/* BREADCRUMBS */}
-        <div className="flex items-center gap-1.5 text-xs text-zinc-400 bg-zinc-900/60 p-2.5 rounded-lg border border-zinc-800">
+        {/* BREADCRUMB PATH */}
+        <div className="flex items-center gap-1.5 text-xs text-zinc-400 bg-[#121214] border border-[#222226] p-2.5 rounded-lg">
           <button
             onClick={() => setCurrentFolderId(null)}
-            className={`hover:text-white transition ${
-              currentFolderId === null ? "text-indigo-400 font-semibold" : ""
+            className={`hover:text-white transition cursor-pointer ${
+              currentFolderId === null ? "text-white font-semibold" : ""
             }`}
           >
             Assets Root
@@ -197,8 +180,8 @@ export default function WorkspaceAssetsPage() {
               <ChevronRight className="h-3.5 w-3.5 text-zinc-600" />
               <button
                 onClick={() => setCurrentFolderId(f.id)}
-                className={`hover:text-white transition ${
-                  i === folderPath.length - 1 ? "text-indigo-400 font-semibold" : ""
+                className={`hover:text-white transition cursor-pointer ${
+                  i === folderPath.length - 1 ? "text-white font-semibold" : ""
                 }`}
               >
                 {f.name}
@@ -210,19 +193,19 @@ export default function WorkspaceAssetsPage() {
         {/* FOLDERS GRID */}
         {folders.length > 0 && (
           <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
+            <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider font-mono">
               Folders
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
               {folders.map((folder) => (
                 <div
                   key={folder.id}
                   onClick={() => setCurrentFolderId(folder.id)}
-                  className="group relative cursor-pointer p-3 rounded-lg bg-zinc-900/60 border border-zinc-800 hover:border-zinc-700 transition flex items-center justify-between"
+                  className="group relative cursor-pointer p-3 rounded-lg bg-[#121214] border border-[#222226] hover:border-[#2f2f35] flex items-center justify-between"
                 >
                   <div className="flex items-center gap-2 truncate">
                     <Folder className="h-4 w-4 text-amber-400 shrink-0" />
-                    <span className="text-xs text-zinc-200 truncate font-medium">
+                    <span className="text-xs text-zinc-200 truncate font-semibold">
                       {folder.name}
                     </span>
                   </div>
@@ -243,67 +226,67 @@ export default function WorkspaceAssetsPage() {
 
         {/* FILES GRID */}
         <div className="space-y-2">
-          <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-            Files & Figures
+          <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider font-mono">
+            Files & Figures ({files.length})
           </h3>
 
           {loading ? (
             <div className="py-16 flex justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+              <Loader2 className="h-6 w-6 animate-spin text-zinc-500" />
             </div>
           ) : files.length === 0 && folders.length === 0 ? (
-            <div className="p-12 text-center border border-zinc-800/80 rounded-xl bg-zinc-900/20">
-              <Upload className="h-10 w-10 text-zinc-700 mx-auto mb-2" />
-              <p className="text-sm font-medium text-zinc-300">This folder is empty</p>
-              <p className="text-xs text-zinc-500 mt-1">
-                Upload images, figures, SVGs or datasets using the upload button above.
+            <div className="p-12 text-center bg-[#121214] border border-[#222226] rounded-xl border-dashed">
+              <Upload className="h-8 w-8 text-zinc-600 mx-auto mb-2" />
+              <p className="text-xs font-semibold text-zinc-300">This directory is empty</p>
+              <p className="text-[11px] text-zinc-500 mt-1">
+                Upload figures, diagrams, SVGs, or benchmark datasets using the button above.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
               {files.map((file) => {
                 const isImage =
-                  file.mimeType.startsWith("image/") ||
-                  file.name.match(/\.(png|jpe?g|svg|webp)$/i);
+                  file.mimeType?.startsWith("image/") ||
+                  file.name.match(/\.(png|jpe?g|svg|webp|gif|heic)$/i);
 
                 return (
                   <div
                     key={file.id}
-                    className="group relative p-3 rounded-xl bg-zinc-900/50 border border-zinc-800 hover:border-indigo-500/50 transition flex flex-col justify-between"
+                    className="group relative p-3 rounded-xl bg-[#121214] border border-[#222226] hover:border-[#2f2f35] flex flex-col justify-between"
                   >
-                    <div className="h-28 w-full bg-zinc-950 rounded-lg overflow-hidden flex items-center justify-center border border-zinc-800/80 mb-2">
+                    <div className="h-28 w-full bg-[#0c0c0e] rounded-lg overflow-hidden flex items-center justify-center border border-[#1f1f23] mb-2 p-1.5">
                       {isImage ? (
                         <img
                           src={file.url}
                           alt={file.name}
-                          className="h-full w-full object-contain p-1"
+                          className="h-full w-full object-contain"
                         />
                       ) : (
-                        <FileText className="h-10 w-10 text-zinc-600" />
+                        <FileText className="h-8 w-8 text-zinc-600" />
                       )}
                     </div>
 
-                    <div className="space-y-1">
-                      <p className="text-xs font-medium text-zinc-200 truncate" title={file.name}>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold text-zinc-200 truncate" title={file.name}>
                         {file.name}
                       </p>
-                      <p className="text-[10px] text-zinc-500">{formatBytes(file.size)}</p>
+                      <p className="text-[10px] text-zinc-500 font-mono">{formatBytes(file.size)}</p>
                     </div>
 
-                    <div className="mt-2 pt-2 border-t border-zinc-800/60 flex items-center justify-between text-xs">
+                    <div className="mt-2.5 pt-2 border-t border-[#1f1f23] flex items-center justify-between text-xs">
                       <a
                         href={file.url}
                         download={file.name}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-indigo-400 hover:text-indigo-300 p-1"
+                        className="text-zinc-400 hover:text-white p-1 transition"
                         title="Download file"
                       >
                         <Download className="h-3.5 w-3.5" />
                       </a>
                       <button
-                        onClick={() => handleDeleteFile(file.id, file.name)}
-                        className="text-zinc-500 hover:text-red-400 p-1"
+                        onClick={() => handleDeleteFile(file.id, file.name, file.url)}
+                        className="text-zinc-500 hover:text-red-400 p-1 transition cursor-pointer"
                         title="Delete file"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -318,17 +301,17 @@ export default function WorkspaceAssetsPage() {
 
         {/* NEW FOLDER MODAL */}
         {isFolderModalOpen && (
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-sm w-full p-6 shadow-2xl">
-              <h3 className="text-sm font-semibold text-white mb-3">Create Asset Folder</h3>
+          <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+            <div className="bg-[#121214] border border-[#242428] rounded-xl max-w-sm w-full p-6 shadow-2xl">
+              <h3 className="text-sm font-bold text-white mb-3">Create Asset Folder</h3>
               <form onSubmit={handleCreateFolder} className="space-y-4">
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Figures or Benchmark Data"
+                  placeholder="e.g. Benchmark Figures"
                   value={newFolderName}
                   onChange={(e) => setNewFolderName(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#18181b] border border-[#27272a] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-500"
                 />
                 <div className="flex justify-end gap-2">
                   <button
@@ -341,7 +324,7 @@ export default function WorkspaceAssetsPage() {
                   <button
                     type="submit"
                     disabled={!newFolderName.trim()}
-                    className="px-4 py-1.5 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium disabled:opacity-50"
+                    className="px-4 py-1.5 text-xs rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-semibold disabled:opacity-50"
                   >
                     Create
                   </button>

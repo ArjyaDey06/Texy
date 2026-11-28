@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local runtime caches & generated artifacts
+/.compile_cache/
+/.tectonic_appdata/
+/.tectonic_cache/
+/public/pdfs/
+/public/uploads/
+/bin/

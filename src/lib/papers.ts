@@ -14,27 +14,45 @@ import { Paper, PaperTemplate } from "@/types";
 
 export const PAPER_TEMPLATES: PaperTemplate[] = [
   {
+    id: "thesis-report",
+    name: "Thesis / Project Report (Chapters + TOC)",
+    description:
+      "Multi-chapter report with automatic Table of Contents, List of Figures, List of Tables, and Chapter/Sub-chapter numbering.",
+    category: "thesis",
+  },
+  {
+    id: "university-blackbook",
+    name: "University Black Book Format",
+    description:
+      "Complete college project Black Book format with Title Page, Roman front-matter indexing (TOC, LOF, LOT), and Arabic chapter numbering.",
+    category: "thesis",
+  },
+  {
     id: "standard-preprint",
     name: "Academic Preprint",
-    description: "Clean single-column research paper with geometry margins, hyperref, and microtype.",
+    description:
+      "Clean single-column research paper with geometry margins, hyperref, and automatic section numbering.",
     category: "academic",
   },
   {
     id: "ieee-conference",
     name: "IEEE Conference (Two-Column)",
-    description: "Standard IEEEtran format with double columns for computer science and engineering.",
+    description:
+      "Standard IEEEtran format with double columns for computer science and engineering.",
     category: "conference",
   },
   {
     id: "acm-sigconf",
     name: "ACM Proceedings",
-    description: "ACM SIGCONF format suited for computational research and HCI publications.",
+    description:
+      "ACM SIGCONF format suited for computational research and HCI publications.",
     category: "conference",
   },
   {
     id: "nature-letter",
     name: "Nature Letter Format",
-    description: "High-density single-column format with compact abstracts and numbered reference lists.",
+    description:
+      "High-density single-column format with compact abstracts and numbered reference lists.",
     category: "journal",
   },
 ];
@@ -67,6 +85,9 @@ export async function createPaper(
   const paperRef = doc(collection(db, "papers"));
   const now = Date.now();
 
+  const isChapterTemplate =
+    templateId === "thesis-report" || templateId === "university-blackbook";
+
   const initialDocument = {
     type: "doc",
     content: [
@@ -85,28 +106,42 @@ export async function createPaper(
           },
           {
             type: "text",
-            text: "Write your research paper abstract here. Antigravity and Texy will automatically compile this into publication-quality LaTeX without you having to write raw LaTeX code.",
+            text: "Write your abstract here. Texy automatically builds your Table of Contents, List of Figures, List of Tables, and Chapter/Section numbering while generating publication-ready LaTeX behind the scenes.",
           },
         ],
       },
       {
         type: "heading",
-        attrs: { level: 2 },
-        content: [{ type: "text", text: "1. Introduction" }],
+        attrs: { level: isChapterTemplate ? 1 : 2 },
+        content: [{ type: "text", text: "Introduction" }],
       },
       {
         type: "paragraph",
         content: [
           {
             type: "text",
-            text: "Writing research papers in collaborative environments has traditionally required navigating complex LaTeX toolchains or clunky sync engines. This platform bridges modern rich-text collaborative editing with deterministic, reproducible LaTeX serialization.",
+            text: "Writing research papers and project reports in collaborative environments no longer requires writing raw LaTeX code. Type naturally here, click '+ New Chapter' to add chapters, and every section, figure, and table is indexed automatically with page numbers.",
           },
         ],
       },
       {
         type: "heading",
-        attrs: { level: 2 },
-        content: [{ type: "text", text: "2. Methods and Formulation" }],
+        attrs: { level: isChapterTemplate ? 2 : 3 },
+        content: [{ type: "text", text: "Problem Statement & Objectives" }],
+      },
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "text",
+            text: "Sub-chapters and subsections are automatically numbered (e.g., 1.1, 1.2) and added to the initial index pages.",
+          },
+        ],
+      },
+      {
+        type: "heading",
+        attrs: { level: isChapterTemplate ? 1 : 2 },
+        content: [{ type: "text", text: "Methodology & Formulation" }],
       },
       {
         type: "paragraph",
@@ -123,7 +158,7 @@ export async function createPaper(
           {
             type: "text",
             marks: [{ type: "code" }],
-            text: "L(\\theta) = \\frac{1}{N} \\sum_{i=1}^N \\ell(f(x_i; \\theta), y_i) + \\lambda ||\\theta||^2",
+            text: "$$ L(\\theta) = \\frac{1}{N} \\sum_{i=1}^N \\ell(f(x_i; \\theta), y_i) + \\lambda ||\\theta||^2 $$",
           },
         ],
       },
@@ -137,6 +172,8 @@ export async function createPaper(
     templateId,
     contentJson: initialDocument,
     latexCode: "",
+    autoIndex: true,
+    useChapters: isChapterTemplate,
     createdBy,
     createdAt: now,
     updatedAt: now,
@@ -149,12 +186,23 @@ export async function createPaper(
 export async function updatePaperContent(
   paperId: string,
   contentJson: any,
-  latexCode: string
+  latexCode: string,
+  extraFields?: {
+    title?: string;
+    templateId?: string;
+    autoIndex?: boolean;
+    useChapters?: boolean;
+    customPreamble?: string;
+    mainFile?: string;
+    projectBundleId?: string;
+    projectFiles?: any[];
+  }
 ): Promise<void> {
   const paperRef = doc(db, "papers", paperId);
   await updateDoc(paperRef, {
     contentJson,
     latexCode,
+    ...(extraFields || {}),
     updatedAt: Date.now(),
   });
 }
@@ -172,5 +220,10 @@ export async function updatePaperPdf(
 }
 
 export async function deletePaper(paperId: string): Promise<void> {
+  // Delete subcollection papers/{paperId}/files first (Firestore does not cascade-delete subcollections)
+  const filesSnap = await getDocs(collection(db, `papers/${paperId}/files`));
+  await Promise.all(
+    filesSnap.docs.map((d) => deleteDoc(doc(db, `papers/${paperId}/files`, d.id)))
+  );
   await deleteDoc(doc(db, "papers", paperId));
 }
