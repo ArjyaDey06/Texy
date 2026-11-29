@@ -4,6 +4,70 @@
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-serif: var(--font-serif), Georgia, "Times New Roman", serif;
+  --font-display: var(--font-instrument), "Times New Roman", Georgia, serif;
+  --font-ui: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-code: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------- Landing page ---------- */
+.landing {
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.landing ::selection {
+  background: #fde68a;
+  color: #0a0a0a;
+}
+
+.landing-grid {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+}
+
+.landing-dots {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.paper-sheet {
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px -6px rgba(15, 23, 42, 0.1);
+}
+
+.window-shadow {
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.08),
+    0 2px 4px rgba(15, 23, 42, 0.03),
+    0 24px 48px -12px rgba(15, 23, 42, 0.14),
+    0 60px 120px -40px rgba(15, 23, 42, 0.18);
+}
+
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+.rise { opacity: 0; animation: landing-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+
+@keyframes caret-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+.caret { animation: caret-blink 1.05s steps(1) infinite; }
+
+@keyframes shimmer-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.compile-bar { animation: shimmer-bar 1.1s ease-in-out infinite; }
+
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .reveal { opacity: 1 !important; transform: none !important; animation: none !important; filter: none !important; }
+  .caret, .compile-bar { animation: none !important; }
 }
 
 :root {
