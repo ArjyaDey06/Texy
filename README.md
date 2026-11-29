@@ -12,6 +12,45 @@ Writing research papers usually forces teams into a painful tradeoff:
 
 **Texy** combines a **Visual-first rich-text studio** with a **deterministic LaTeX & multi-file compiler pipeline**—so authors write normally while clean `.tex` and compiled `.pdf` outputs stay in sync.
 
+![Texy Landing and Google Sign-In](docs/screenshots/landing.png)
+
+---
+
+## A look around
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/workspace.png" alt="Workspaces Hub" /><br />
+      <strong>Workspaces</strong><br />
+      <sub>Multi-workspace hub with role-based access and quick stats</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/assests.png" alt="Shared Asset Library" /><br />
+      <strong>Shared Asset Library</strong><br />
+      <sub>Store figures and supplements in cloud storage with direct paper insertion</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/preview.png" alt="Visual Studio and AI Paste" /><br />
+      <strong>Visual Studio &amp; Formatting</strong><br />
+      <sub>Write naturally, paste AI Markdown, and insert citations &amp; cross-references</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/preview2.png" alt="Live PDF Preview" /><br />
+      <strong>Live PDF &amp; Export</strong><br />
+      <sub>One-click Recompile with live PDF preview and .pdf / .tex / .zip export</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/editor.png" alt="Split-Pane Paper Studio" width="85%" /><br />
+  <strong>Split-Pane Paper Studio</strong><br />
+  <sub>Write naturally on the left; compile two-column IEEE LaTeX &amp; PDF live on the right</sub>
+</p>
+
 ---
 
 ## Key Features
