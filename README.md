@@ -23,24 +23,24 @@ Writing research papers usually forces teams into a painful tradeoff:
     <td width="50%" align="center">
       <img src="docs/screenshots/workspace.png" alt="Workspaces Hub" /><br />
       <strong>Workspaces</strong><br />
-      <sub>Multi-workspace hub with role-based access and quick stats</sub>
+      <sub>Multi-workspace hub with roles and quick stats</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/assests.png" alt="Shared Asset Library" /><br />
-      <strong>Shared Asset Library</strong><br />
-      <sub>Store figures and supplements in cloud storage with direct paper insertion</sub>
+      <img src="docs/screenshots/assests.png" alt="Workspace Overview" /><br />
+      <strong>Workspace Overview</strong><br />
+      <sub>Active drafts, shared figures, and team members</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/preview.png" alt="Visual Studio and AI Paste" /><br />
-      <strong>Visual Studio &amp; Formatting</strong><br />
-      <sub>Write naturally, paste AI Markdown, and insert citations &amp; cross-references</sub>
+      <img src="docs/screenshots/preview.png" alt="Visual Studio" /><br />
+      <strong>Visual Studio</strong><br />
+      <sub>Rich-text drafting with live LaTeX &amp; PDF preview</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/preview2.png" alt="Live PDF Preview" /><br />
-      <strong>Live PDF &amp; Export</strong><br />
-      <sub>One-click Recompile with live PDF preview and .pdf / .tex / .zip export</sub>
+      <img src="docs/screenshots/preview2.png" alt="Templates and Math" /><br />
+      <strong>Templates &amp; Math</strong><br />
+      <sub>Full .zip templates, KaTeX math, and team roles</sub>
     </td>
   </tr>
 </table>
