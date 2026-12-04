@@ -217,6 +217,28 @@ export async function POST(req: NextRequest) {
       })
     );
 
+    // Helper to download any /api/storage?key=uploads/... images referenced in \includegraphics
+    // and rewrite the URLs to local filenames inside tempDir (prevents %2F from acting as a LaTeX comment!)
+    const resolveStorageImagesInLatex = async (texSource: string): Promise<string> => {
+      let resolved = preprocessLatex(texSource);
+      const includeGraphicsRegex = /\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g;
+      let match: RegExpExecArray | null;
+      while ((match = includeGraphicsRegex.exec(texSource)) !== null) {
+        const imgPath = match[1].trim().replace(/^["']|["']$/g, "");
+        const storageKey = extractStorageKeyFromUrl(imgPath);
+        if (storageKey && storageKey.startsWith(`uploads/${workspaceId}/`)) {
+          const data = await getObject(storageKey);
+          if (data && tempDir) {
+            const baseName = path.basename(storageKey);
+            const cleanName = baseName.replace(/^\d+_/, "");
+            fs.writeFileSync(path.join(tempDir, cleanName), data);
+            resolved = resolved.split(imgPath).join(cleanName);
+          }
+        }
+      }
+      return resolved;
+    };
+
     // Write project files (either multi-file Overleaf bundle or single main.tex)
     let entryRelPath = "main.tex";
     const hasProjectFiles = Array.isArray(projectFiles) && projectFiles.length > 0;
@@ -240,7 +262,9 @@ export async function POST(req: NextRequest) {
           }
         } else if (typeof pf.content === "string") {
           const fileContent =
-            pf.kind === "tex" ? preprocessLatex(pf.content) : pf.content;
+            pf.kind === "tex"
+              ? await resolveStorageImagesInLatex(pf.content)
+              : pf.content;
           fs.writeFileSync(destPath, fileContent, "utf8");
         }
       }
@@ -248,7 +272,7 @@ export async function POST(req: NextRequest) {
       // Ensure main entry exists even if user only edited customLatex
       const mainDest = path.join(tempDir, entryRelPath);
       if (!fs.existsSync(mainDest) && latexCode) {
-        fs.writeFileSync(mainDest, preprocessLatex(latexCode), "utf8");
+        fs.writeFileSync(mainDest, await resolveStorageImagesInLatex(latexCode), "utf8");
       }
 
       // Guard against saved/imported main .tex files that invoke \maketitle without \title{...}
@@ -271,25 +295,7 @@ export async function POST(req: NextRequest) {
         }
       }
     } else {
-      let resolvedLatex = preprocessLatex(latexCode);
-
-      // Rewrite stored asset URLs in \includegraphics to local filenames
-      const includeGraphicsRegex = /\\includegraphics(\[[^\]]*\])?\{([^}]+)\}/g;
-      let match: RegExpExecArray | null;
-      while ((match = includeGraphicsRegex.exec(latexCode)) !== null) {
-        const imgPath = match[2].trim().replace(/^["']|["']$/g, "");
-        const storageKey = extractStorageKeyFromUrl(imgPath);
-        if (storageKey && storageKey.startsWith(`uploads/${workspaceId}/`)) {
-          const data = await getObject(storageKey);
-          if (data) {
-            const baseName = path.basename(storageKey);
-            const cleanName = baseName.replace(/^\d+_/, "");
-            fs.writeFileSync(path.join(tempDir, cleanName), data);
-            resolvedLatex = resolvedLatex.split(imgPath).join(cleanName);
-          }
-        }
-      }
-
+      const resolvedLatex = await resolveStorageImagesInLatex(latexCode);
       fs.writeFileSync(path.join(tempDir, entryRelPath), resolvedLatex, "utf8");
     }
 
