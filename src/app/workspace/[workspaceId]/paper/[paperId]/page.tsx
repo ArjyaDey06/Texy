@@ -56,7 +56,10 @@ export default function PaperStudioPage() {
   const [isCompiling, setIsCompiling] = useState(false);
   const [isImportingTemplate, setIsImportingTemplate] = useState(false);
   const [compileLogs, setCompileLogs] = useState<string | undefined>(undefined);
+  const [compileErrors, setCompileErrors] = useState<string[]>([]);
   const [compileStats, setCompileStats] = useState<{ errors: number; warnings: number } | undefined>(undefined);
+  const [isPdfOutdated, setIsPdfOutdated] = useState(false);
+  const [mainCandidates, setMainCandidates] = useState<string[]>([]);
   const [projectFiles, setProjectFiles] = useState<ProjectFile[]>([]);
   const [mainFile, setMainFile] = useState<string>("main.tex");
   const [activeFilePath, setActiveFilePath] = useState<string>("main.tex");
@@ -172,20 +175,24 @@ export default function PaperStudioPage() {
       setLatexCode(effectiveTex);
       setPdfUrl(p.pdfUrl || null);
 
-      // Automatically compile on initial studio load so the preview is always fresh & visible immediately
-      setTimeout(() => {
-        handleCompile({
-          activeTpl: tpl,
-          activeLatex: effectiveTex,
-          activeJson: p.contentJson,
-          activeTitle: p.title,
-          activeAutoIndex: defaultAutoIndex,
-          activeUseChapters: defaultChapters,
-          forceUseLatex: hasStoredLatex,
-          activeProjectFiles: loadedFiles,
-          activeMainFile: resolvedMain,
-        });
-      }, 80);
+      const myResolvedRole = user ? memList.find((m) => m.uid === user.uid)?.role : undefined;
+
+      // Automatically compile on initial studio load for editors/admins so the preview is fresh
+      if (myResolvedRole !== "VIEWER") {
+        setTimeout(() => {
+          handleCompile({
+            activeTpl: tpl,
+            activeLatex: effectiveTex,
+            activeJson: p.contentJson,
+            activeTitle: p.title,
+            activeAutoIndex: defaultAutoIndex,
+            activeUseChapters: defaultChapters,
+            forceUseLatex: hasStoredLatex,
+            activeProjectFiles: loadedFiles,
+            activeMainFile: resolvedMain,
+          });
+        }, 80);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -226,23 +233,43 @@ export default function PaperStudioPage() {
     [paperId]
   );
 
+  const isReadOnly = myRole === "VIEWER";
+
   const handleEditorChange = (newJson: any) => {
+    if (isReadOnly) return;
     setContentJson(newJson);
     latestJsonRef.current = newJson;
 
-    // Immediately generate .tex behind the scenes (BTS) on every single keystroke if NOT using custom/imported LaTeX!
+    // Always keep .tex in sync behind the scenes when writing in Visual mode
+    // (even after importing a .zip/.tex, preserving customPreamble).
     const authorNames = members.map((m) => m.displayName || m.email || "Author");
-    let currentTex = latexCode;
-    if (!isCustomLatexRef.current && !isCustomLatex) {
-      currentTex = serializeDocumentToLatex(newJson, {
-        templateId,
-        title,
-        authors: authorNames.length > 0 ? authorNames : ["Research Team"],
-        autoIndex,
-        useChapters,
-        customPreamble,
-      });
-      setLatexCode(currentTex);
+    const currentTex = serializeDocumentToLatex(newJson, {
+      templateId,
+      title,
+      authors: authorNames.length > 0 ? authorNames : ["Research Team"],
+      autoIndex,
+      useChapters,
+      customPreamble,
+    });
+    setLatexCode(currentTex);
+    if (isCustomLatexRef.current || isCustomLatex) {
+      setIsCustomLatex(false);
+      isCustomLatexRef.current = false;
+    }
+
+    if (projectFiles.length > 0) {
+      const mainPf = projectFiles.find((f) => f.path === mainFile);
+      if (mainPf && mainPf.kind === "tex") {
+        const updatedMain: ProjectFile = {
+          ...mainPf,
+          content: currentTex,
+          contentJson: newJson,
+        };
+        setProjectFiles((prev) =>
+          prev.map((f) => (f.path === mainFile ? updatedMain : f))
+        );
+        savePaperFile(paperId, workspaceId, updatedMain).catch(console.error);
+      }
     }
 
     triggerAutoSave(newJson, currentTex);
@@ -532,10 +559,12 @@ export default function PaperStudioPage() {
 
     setIsCompiling(true);
     setCompileLogs(undefined);
+    setCompileErrors([]);
     try {
       const authorNames = members.map((m) => m.displayName || m.email || "Author");
 
       let targetTex: string;
+      let filesToCompile = effectiveProjectFiles;
       if (shouldUseCustom || opts?.activeLatex) {
         targetTex = opts?.activeLatex || latexCode;
       } else {
@@ -548,6 +577,14 @@ export default function PaperStudioPage() {
           customPreamble,
         });
         setLatexCode(targetTex);
+
+        if (filesToCompile.length > 0) {
+          filesToCompile = filesToCompile.map((f) =>
+            f.path === effectiveMainFile && f.kind === "tex"
+              ? { ...f, content: targetTex }
+              : f
+          );
+        }
       }
 
       const res = await authFetch("/api/compile", {
@@ -564,18 +601,26 @@ export default function PaperStudioPage() {
           useChapters: activeUseChapters,
           authors: authorNames.length > 0 ? authorNames : ["Research Team"],
           projectFiles:
-            effectiveProjectFiles.length > 0 ? effectiveProjectFiles : undefined,
+            filesToCompile.length > 0 ? filesToCompile : undefined,
           mainFile: effectiveMainFile,
         }),
       });
 
       const data = await res.json();
       if (data.stats) setCompileStats(data.stats);
+      if (Array.isArray(data.candidates) && data.candidates.length > 0) {
+        setMainCandidates(data.candidates);
+      }
       if (!res.ok) {
         if (data.logs) setCompileLogs(data.logs);
+        if (Array.isArray(data.errors)) setCompileErrors(data.errors);
+        else if (data.error) setCompileErrors([data.error]);
+        setIsPdfOutdated(true);
         throw new Error(data.error || "Compilation failed");
       }
 
+      setIsPdfOutdated(false);
+      setCompileErrors([]);
       const rawUrl: string | undefined = data.pdfUrl || data.previewUrl;
       const refreshedUrl = rawUrl
         ? `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}`
@@ -622,35 +667,45 @@ export default function PaperStudioPage() {
           <input
             type="text"
             value={title}
+            disabled={isReadOnly}
             onChange={(e) => handleTitleChange(e.target.value)}
             placeholder="Untitled Research Paper"
-            className="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 text-sm font-semibold text-slate-900 px-1 py-0.5 outline-none transition w-44 sm:w-72 truncate"
+            className="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 disabled:hover:border-transparent text-sm font-semibold text-slate-900 px-1 py-0.5 outline-none transition w-44 sm:w-72 truncate"
           />
 
-          {/* Compact Save Status */}
+          {/* Compact Save Status / View-Only Badge */}
           <div className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-medium shrink-0">
-            {saveStatus === "saving" && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80">
-                <RefreshCw className="h-3 w-3 animate-spin" />
-                <span>Saving...</span>
-              </span>
-            )}
-            {saveStatus === "saved" && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#138a07]" />
-                <span>Saved</span>
-              </span>
-            )}
-            {saveStatus === "unsaved" && (
+            {isReadOnly ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                <span>Unsaved</span>
+                <span>View Only</span>
               </span>
+            ) : (
+              <>
+                {saveStatus === "saving" && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80">
+                    <RefreshCw className="h-3 w-3 animate-spin" />
+                    <span>Saving...</span>
+                  </span>
+                )}
+                {saveStatus === "saved" && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#138a07]" />
+                    <span>Saved</span>
+                  </span>
+                )}
+                {saveStatus === "unsaved" && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                    <span>Unsaved</span>
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>
 
         {/* Right Section: Import + Format Popover */}
+        {!isReadOnly && (
         <div className="flex items-center gap-2 shrink-0">
           <input
             ref={templateFileInputRef}
@@ -743,12 +798,56 @@ export default function PaperStudioPage() {
                         {autoIndex ? "ON" : "OFF"}
                       </span>
                     </button>
+
+                    {(mainCandidates.length > 1 ||
+                      projectFiles.filter((f) => f.kind === "tex").length > 1) && (
+                      <div className="pt-2 border-t border-slate-100">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
+                          Main document
+                        </label>
+                        <select
+                          value={mainFile}
+                          onChange={async (e) => {
+                            const nextMain = e.target.value;
+                            setMainFile(nextMain);
+                            setMainCandidates([]);
+                            setIsFormatMenuOpen(false);
+                            try {
+                              await updatePaperContent(
+                                paperId,
+                                latestJsonRef.current || contentJson,
+                                latexCode,
+                                { mainFile: nextMain }
+                              );
+                            } catch (err) {
+                              console.error("Failed to save mainFile:", err);
+                            }
+                            handleCompile({ activeMainFile: nextMain });
+                          }}
+                          className="w-full bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-mono rounded-lg px-2.5 py-2 outline-none focus:border-indigo-500 cursor-pointer"
+                        >
+                          {Array.from(
+                            new Set([
+                              ...mainCandidates,
+                              ...projectFiles
+                                .filter((f) => f.kind === "tex")
+                                .map((f) => f.path),
+                            ])
+                          ).map((candidate) => (
+                            <option key={candidate} value={candidate}>
+                              {candidate}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 </div>
               </>
             )}
           </div>
         </div>
+        )}
       </header>
 
       {/* SPLIT-PANE VIEWPORT */}
@@ -898,7 +997,10 @@ export default function PaperStudioPage() {
             paperTitle={title}
             paperId={paperId}
             compileLogs={compileLogs}
+            compileErrors={compileErrors}
             compileStats={compileStats}
+            isPdfOutdated={isPdfOutdated}
+            readOnly={isReadOnly}
             onLatexChange={handleLatexChange}
             onResetLatex={handleResetLatex}
             isCustomLatex={isCustomLatex}

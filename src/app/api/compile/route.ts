@@ -17,6 +17,7 @@ import {
   deleteObject,
   extractStorageKeyFromUrl,
 } from "@/lib/server/storage";
+import { createZipBuffer, ZipEntry } from "@/lib/server/zip";
 import type { ProjectFile } from "@/types";
 
 const execFileAsync = promisify(execFile);
@@ -109,6 +110,20 @@ function preprocessLatex(source: string): string {
   }
 
   return out;
+}
+
+function collectDirZipEntries(baseDir: string, currentDir = baseDir): ZipEntry[] {
+  const entries: ZipEntry[] = [];
+  for (const item of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const full = path.join(currentDir, item.name);
+    if (item.isDirectory()) {
+      entries.push(...collectDirZipEntries(baseDir, full));
+    } else if (item.isFile()) {
+      const rel = path.relative(baseDir, full).replace(/\\/g, "/");
+      entries.push({ path: rel, data: fs.readFileSync(full) });
+    }
+  }
+  return entries;
 }
 
 function parseLogStats(logs: string): { errors: number; warnings: number } {
@@ -266,6 +281,82 @@ export async function POST(req: NextRequest) {
     const preExistingPdf = path.join(entryDir, `${entryStem}.pdf`);
     if (fs.existsSync(preExistingPdf)) {
       try { fs.unlinkSync(preExistingPdf); } catch {}
+    }
+
+    // If COMPILE_SERVICE_URL is configured, delegate compilation to the TeX Live + latexmk Docker service
+    const compileServiceUrl = process.env.COMPILE_SERVICE_URL?.trim().replace(/\/+$/, "");
+    if (compileServiceUrl) {
+      const zipEntries = collectDirZipEntries(tempDir);
+      const zipBuffer = createZipBuffer(zipEntries);
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob([new Uint8Array(zipBuffer)], { type: "application/zip" }),
+        "project.zip"
+      );
+      if (hasProjectFiles && mainFile) {
+        form.append("mainFile", entryRelPath);
+      }
+
+      const headers: Record<string, string> = {};
+      const secret = process.env.COMPILE_SERVICE_SECRET?.trim();
+      if (secret) headers["x-compile-secret"] = secret;
+
+      const svcRes = await fetch(`${compileServiceUrl}/compile`, {
+        method: "POST",
+        headers,
+        body: form,
+        cache: "no-store",
+      });
+
+      const svcJson = await svcRes.json().catch(() => ({
+        ok: false,
+        log: "Invalid JSON response from compile service.",
+        errors: ["! Compile service returned an invalid response."],
+      }));
+
+      const svcLogs = String(svcJson.log || "");
+      const svcStats = parseLogStats(svcLogs);
+
+      if (!svcRes.ok || !svcJson.ok || !svcJson.pdf) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              (Array.isArray(svcJson.errors) && svcJson.errors[0]) ||
+              "LaTeX compilation failed.",
+            logs: svcLogs,
+            errors: svcJson.errors || [],
+            candidates: svcJson.candidates,
+            stats: svcStats,
+            latexCode,
+          },
+          { status: 422 }
+        );
+      }
+
+      try {
+        const oldPdfs = await listObjects(`pdfs/${paperId}_`);
+        await Promise.all(
+          oldPdfs
+            .filter((o) => o.key.endsWith(".pdf"))
+            .map((o) => deleteObject(o.key))
+        );
+      } catch {}
+
+      const pdfKey = `pdfs/${paperId}_${Date.now()}.pdf`;
+      const pdfBuffer = Buffer.from(svcJson.pdf, "base64");
+      const pdfUrl = await putObject(pdfKey, pdfBuffer, "application/pdf");
+
+      return NextResponse.json({
+        success: true,
+        pdfUrl,
+        downloadUrl: `/api/compile/download?paperId=${paperId}&format=pdf`,
+        latexCode,
+        logs: svcLogs,
+        mainFile: svcJson.mainFile || entryRelPath,
+        stats: svcStats,
+      });
     }
 
     // If mainFile is inside a folder (e.g. "M.A.S.T.E.R/report.tex") AND references "\input{M.A.S.T.E.R/...",

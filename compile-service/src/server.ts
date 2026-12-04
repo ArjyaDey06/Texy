@@ -29,6 +29,21 @@ app.get("/health", (_req: Request, res: Response) => {
 
 app.post(
   "/compile",
+  (req: Request, res: Response, next) => {
+    const expectedSecret = process.env.COMPILE_SERVICE_SECRET?.trim();
+    if (expectedSecret) {
+      const provided = req.header("x-compile-secret") || "";
+      if (provided !== expectedSecret) {
+        res.status(401).json({
+          ok: false,
+          log: "",
+          errors: ["! Unauthorized compile-service request."],
+        });
+        return;
+      }
+    }
+    next();
+  },
   upload.any(),
   async (req: Request, res: Response): Promise<void> => {
     const tempDir = createTempWorkDir();

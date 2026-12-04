@@ -17,24 +17,30 @@ interface PdfPreviewPaneProps {
   pdfUrl: string | null;
   latexCode: string;
   isCompiling: boolean;
+  isPdfOutdated?: boolean;
   onCompile: () => void;
   paperTitle: string;
   paperId: string;
   compileLogs?: string;
+  compileErrors?: string[];
   compileStats?: { errors: number; warnings: number };
   onLatexChange?: (newCode: string) => void;
   onResetLatex?: () => void;
   isCustomLatex?: boolean;
+  readOnly?: boolean;
 }
 
 export function PdfPreviewPane({
   pdfUrl,
   isCompiling,
+  isPdfOutdated = false,
   onCompile,
   paperTitle,
   paperId,
   compileLogs,
+  compileErrors = [],
   compileStats,
+  readOnly = false,
 }: PdfPreviewPaneProps) {
   const [showLogs, setShowLogs] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
@@ -70,15 +76,26 @@ export function PdfPreviewPane({
 
   const actionControls = (
     <div className="flex items-center gap-1.5">
-      <button
-        onClick={onCompile}
-        disabled={isCompiling}
-        className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white font-semibold shadow-2xs transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
-        title="Recompile PDF"
-      >
-        <RefreshCw className={`h-3.5 w-3.5 ${isCompiling ? "animate-spin" : ""}`} />
-        <span>{isCompiling ? "Compiling..." : "Recompile"}</span>
-      </button>
+      {!readOnly && (
+        <button
+          onClick={onCompile}
+          disabled={isCompiling}
+          className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs rounded-lg bg-[#138a07] hover:bg-[#0f7305] text-white font-semibold shadow-2xs transition active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+          title="Recompile PDF"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isCompiling ? "animate-spin" : ""}`} />
+          <span>{isCompiling ? "Compiling..." : "Recompile"}</span>
+        </button>
+      )}
+
+      {isPdfOutdated && pdfUrl && !isCompiling && (
+        <span
+          className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200"
+          title="Latest compile failed or source changed — showing previous PDF"
+        >
+          Outdated
+        </span>
+      )}
 
       {compileLogs && (
         <button
@@ -174,9 +191,17 @@ export function PdfPreviewPane({
         </div>
       )}
 
-      {showLogs && compileLogs && (
-        <div className="p-3 bg-slate-50 border-b border-slate-200 max-h-48 overflow-y-auto font-mono text-[11px] text-slate-700 whitespace-pre-wrap select-text">
-          {compileLogs}
+      {(showLogs || compileErrors.length > 0) && (compileLogs || compileErrors.length > 0) && (
+        <div className="p-3 bg-slate-50 border-b border-slate-200 max-h-52 overflow-y-auto font-mono text-[11px] text-slate-700 whitespace-pre-wrap select-text space-y-2">
+          {compileErrors.length > 0 && (
+            <div className="p-2 rounded bg-red-50 border border-red-200 text-red-700 space-y-1">
+              <div className="font-semibold text-[10px] uppercase tracking-wider">Errors</div>
+              {compileErrors.map((err, i) => (
+                <div key={i}>{err}</div>
+              ))}
+            </div>
+          )}
+          {showLogs && compileLogs && <div>{compileLogs}</div>}
         </div>
       )}
 

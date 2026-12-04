@@ -207,6 +207,13 @@ export function PaperEditor({
     immediatelyRender: false,
   });
 
+  // Sync read-only state when workspace role resolves asynchronously
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!readOnly);
+    }
+  }, [editor, readOnly]);
+
   // Sync external updates (e.g. template import or asset picker insertion)
   useEffect(() => {
     if (editor && externalUpdateVersion > 0 && initialContent) {
@@ -1085,12 +1092,17 @@ export function PaperEditor({
             <div className="px-4 py-2 border-b border-slate-200 bg-white flex items-center justify-between text-xs font-mono text-slate-500">
               <span>{activeFilePath || "main.tex"}</span>
               <span className="text-[10px] text-slate-400">
-                Edit LaTeX directly or switch back to Visual
+                {readOnly
+                  ? "View-only access"
+                  : "Edit LaTeX directly or switch back to Visual"}
               </span>
             </div>
             <textarea
               value={latexCode}
-              onChange={(e) => onLatexChange && onLatexChange(e.target.value)}
+              readOnly={readOnly}
+              onChange={(e) => {
+                if (!readOnly && onLatexChange) onLatexChange(e.target.value);
+              }}
               spellCheck={false}
               className="flex-1 w-full bg-[#f8fafc] text-slate-800 font-mono text-xs p-5 leading-relaxed outline-none resize-none"
             />
