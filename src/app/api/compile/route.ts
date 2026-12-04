@@ -77,7 +77,8 @@ function preprocessLatex(source: string): string {
     .replace(/—/g, "---")
     .replace(/–/g, "--")
     .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'");
+    .replace(/[‘’]/g, "'")
+    .replace(/\\muM(?![a-zA-Z])/g, "\\mu\\mathrm{M}");
 
   // Inject Listings definition for JavaScript if code snippets use language=JavaScript
   if (
