@@ -180,6 +180,9 @@ export function wrapInTemplate(
   let preambleBlock = "";
   if (options.customPreamble && options.customPreamble.trim()) {
     preambleBlock = options.customPreamble.trim();
+    if (!/\\title\s*\{/.test(preambleBlock)) {
+      preambleBlock += `\n\\title{${paperTitle}}\n\\author{${authorsList}}\n\\date{${dateLatex}}`;
+    }
   } else {
     const packagesLatex = config.packages.map((p) => `\\${p}`).join("\n");
     preambleBlock = `% Generated deterministically by Texy Research Platform (Live BTS Sync)
