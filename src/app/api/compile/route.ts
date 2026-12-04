@@ -250,6 +250,26 @@ export async function POST(req: NextRequest) {
       if (!fs.existsSync(mainDest) && latexCode) {
         fs.writeFileSync(mainDest, preprocessLatex(latexCode), "utf8");
       }
+
+      // Guard against saved/imported main .tex files that invoke \maketitle without \title{...}
+      if (fs.existsSync(mainDest)) {
+        const mainSrc = fs.readFileSync(mainDest, "utf8");
+        if (
+          /\\maketitle\b/.test(mainSrc) &&
+          !/\\title\s*\{/.test(mainSrc) &&
+          /\\begin\{document\}/.test(mainSrc)
+        ) {
+          const safeTitle = (title || "Research Paper").replace(/[\\{}%#$&_]/g, " ");
+          const safeAuthors = (Array.isArray(authors) && authors.length > 0 ? authors : ["Research Team"])
+            .join(" \\and ")
+            .replace(/[%#$&_]/g, " ");
+          const patched = mainSrc.replace(
+            /\\begin\{document\}/,
+            `\\title{${safeTitle}}\n\\author{${safeAuthors}}\n\\date{\\today}\n\\begin{document}`
+          );
+          fs.writeFileSync(mainDest, patched, "utf8");
+        }
+      }
     } else {
       let resolvedLatex = preprocessLatex(latexCode);
 
