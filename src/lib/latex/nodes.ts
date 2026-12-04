@@ -127,7 +127,13 @@ export function serializeParagraph(node: any): string {
   // Check if this paragraph is solely a display math expression
   if (content.trim().startsWith("$$") && content.trim().endsWith("$$")) {
     const math = content.trim().slice(2, -2).trim();
-    return `\\[\n${math}\n\\]\n\n`;
+    const needsAligned =
+      (math.includes("&") || /\\\\/.test(math)) &&
+      !/\\begin\{(?:aligned|align|cases|array|p?b?v?V?matrix|split)\}/.test(math);
+    const wrappedMath = needsAligned
+      ? `\\begin{aligned}\n${math}\n\\end{aligned}`
+      : math;
+    return `\\[\n${wrappedMath}\n\\]\n\n`;
   }
 
   // Check if paragraph starts with "Abstract:"
@@ -180,6 +186,12 @@ export function serializeBlockquote(node: any, serializeNode: (n: any) => string
 
 export function serializeCodeBlock(node: any): string {
   const code = (node.content || []).map((c: any) => c.text || "").join("");
+  if (
+    node.attrs?.language === "latex-raw" ||
+    /^\s*\\begin\{(?:tikzpicture|sidewaysfigure|sidewaystable|algorithm|algorithmic)\}/.test(code)
+  ) {
+    return `${code.trim()}\n\n`;
+  }
   return `\\begin{verbatim}\n${code}\n\\end{verbatim}\n\n`;
 }
 
@@ -212,7 +224,23 @@ export function serializeTable(node: any, tabNum = 1, customCaption?: string): s
 
   const firstRowCells = rows[0]?.content || [];
   const colCount = firstRowCells.length || 1;
-  const colSpec = "l".repeat(colCount).split("").join(" | ");
+
+  // Use wrapping p{...} columns when table has >= 4 columns or long cell text so tables never overflow off the page
+  const maxCellLen = rows.reduce((maxL: number, row: any) => {
+    for (const cell of row.content || []) {
+      const txt = (cell.content || [])
+        .map((p: any) => (p.content || []).map((t: any) => t.text || "").join(""))
+        .join(" ");
+      if (txt.length > maxL) maxL = txt.length;
+    }
+    return maxL;
+  }, 0);
+
+  const useWrappingCols = colCount >= 4 || maxCellLen > 32;
+  const colWidthFrac = Math.max(0.08, Number((0.88 / colCount).toFixed(3)));
+  const colSpec = useWrappingCols
+    ? Array(colCount).fill(`p{${colWidthFrac}\\linewidth}`).join(" | ")
+    : "l".repeat(colCount).split("").join(" | ");
 
   const latexRows = rows.map((row: any) => {
     const cells = (row.content || []).map((cell: any) => {

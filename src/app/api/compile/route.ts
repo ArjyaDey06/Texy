@@ -72,13 +72,20 @@ function preprocessLatex(source: string): string {
     "\\includegraphics$1{$2}"
   );
 
-  // Replace problematic Unicode punctuation with standard LaTeX ASCII sequences
-  out = out
-    .replace(/—/g, "---")
-    .replace(/–/g, "--")
-    .replace(/[“”]/g, '"')
-    .replace(/[‘’]/g, "'")
-    .replace(/\\muM(?![a-zA-Z])/g, "\\mu\\mathrm{M}");
+  // Replace problematic Unicode punctuation with standard LaTeX ASCII sequences (skipping verbatim / lstlisting code blocks)
+  const codeBlockSplit = out.split(
+    /(\\begin\{(?:lstlisting|verbatim)\}(?:\[[^\]]*\])?[\s\S]*?\\end\{(?:lstlisting|verbatim)\})/gi
+  );
+  out = codeBlockSplit
+    .map((chunk, idx) => {
+      if (idx % 2 === 1) return chunk;
+      return chunk
+        .replace(/—/g, "---")
+        .replace(/–/g, "--")
+        .replace(/[“”]/g, '"')
+        .replace(/[‘’]/g, "'");
+    })
+    .join("");
 
   // Inject Listings definition for JavaScript if code snippets use language=JavaScript
   if (

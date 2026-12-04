@@ -202,7 +202,8 @@ ${config.extraPreamble ? `\n${config.extraPreamble}\n` : ""}
   const hasTitlePageInBody =
     bodyContent.includes("\\begin{titlepage}") ||
     bodyContent.includes("\\titlepage") ||
-    bodyContent.includes("PROJECT REPORT ON");
+    bodyContent.includes("\\thispagestyle{empty}") ||
+    /project report on/i.test(bodyContent);
 
   if (!hasTitlePageInBody) {
     frontMatter += `\n\\maketitle\n`;

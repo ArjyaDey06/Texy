@@ -521,6 +521,8 @@ export default function PaperStudioPage() {
         activeAutoIndex: true,
         activeUseChapters: importedChapters,
         forceUseLatex: isCustom,
+        activeProjectFiles: savedFiles,
+        activeMainFile: importedMainFile,
       });
     } catch (err: any) {
       alert("Template import error: " + err.message);

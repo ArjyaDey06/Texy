@@ -18,6 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     texlive-fonts-extra \
     lmodern \
     texlive-science \
+    texlive-publishers \
+    texlive-pictures \
     texlive-bibtex-extra \
     biber \
     latexmk \

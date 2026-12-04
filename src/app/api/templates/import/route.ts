@@ -24,14 +24,37 @@ function resolveImageUrl(
   );
 }
 
+function stripLatexCommentsSafe(source: string): string {
+  // Preserve verbatim / lstlisting / minted blocks untouched so '%' inside code is never stripped
+  const parts = source.split(
+    /(\\begin\{(?:lstlisting|verbatim|minted)\}(?:\[[^\]]*\])?(?:\{[^}]*\})?[\s\S]*?\\end\{(?:lstlisting|verbatim|minted)\})/gi
+  );
+  return parts
+    .map((part, idx) => {
+      if (idx % 2 === 1) return part;
+      return part
+        .split("\n")
+        .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
+        .join("\n");
+    })
+    .join("");
+}
+
 /**
- * Converts a LaTeX tabular body into Tiptap tableRows, splitting columns either by `&`
+ * Converts a LaTeX tabular / tabularx / longtable body into Tiptap tableRows, splitting columns either by `&`
  * or by large `\hspace{...}` gaps (used in Certificate / Approval Sheet / Declaration signature blocks).
  */
 function parseTabularToTiptapTable(tabularInner: string): any | null {
   const cleaned = tabularInner
-    .replace(/\\hline|\\toprule|\\midrule|\\bottomrule/gi, "")
-    .replace(/\\vspace\*?\{[^}]*\}/gi, "");
+    .replace(/\\endfirsthead|\\endhead|\\endfoot|\\endlastfoot/gi, "")
+    .replace(/\\caption\*?(?:\[[^\]]*\])?\{(?:[^{}]|\{[^{}]*\})*\}\s*(?:\\\\)?/gi, "")
+    .replace(/\\label\{[^}]*\}/gi, "")
+    .replace(/\\hline|\\toprule|\\midrule|\\bottomrule|\\tablesetup/gi, "")
+    .replace(/\\(?:cline|cmidrule)(?:\([^)]*\))?\{[^}]*\}/gi, "")
+    .replace(/\\multicolumn\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/gi, "$1")
+    .replace(/\\multirow\{\d+\}\{[^}]*\}\{((?:[^{}]|\{[^{}]*\})*)\}/gi, "$1")
+    .replace(/\\vspace\*?\{[^}]*\}/gi, "")
+    .replace(/\\tabularnewline/gi, "\\\\");
 
   const rawRows = cleaned
     .split("\\\\")
@@ -100,11 +123,8 @@ function parseLatexToTiptapJson(
   customPreamble: string;
   contentJson: any;
 } {
-  // Strip LaTeX comments (preserving \% escaped percent signs)
-  const cleanTex = fullLatex
-    .split("\n")
-    .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
-    .join("\n");
+  // Strip LaTeX comments safely (preserving \% and code blocks)
+  const cleanTex = stripLatexCommentsSafe(fullLatex);
 
   const docStartIdx = cleanTex.indexOf("\\begin{document}");
   const docEndIdx = cleanTex.indexOf("\\end{document}");
@@ -117,6 +137,29 @@ function parseLatexToTiptapJson(
       docStartIdx + "\\begin{document}".length,
       docEndIdx !== -1 ? docEndIdx : cleanTex.length
     );
+  }
+
+  // Expand simple zero-argument \newcommand{\FOO}{replacement} macros in body (outside verbatim/lstlisting)
+  const zeroArgMacros: Array<{ name: string; val: string }> = [];
+  const macroRegex = /\\newcommand\*?\{\\([a-zA-Z@]+)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+  let mMatch: RegExpExecArray | null;
+  while ((mMatch = macroRegex.exec(preamble)) !== null) {
+    zeroArgMacros.push({ name: mMatch[1], val: mMatch[2] });
+  }
+  if (zeroArgMacros.length > 0) {
+    const bodyParts = body.split(
+      /(\\begin\{(?:lstlisting|verbatim|tikzpicture)\}[\s\S]*?\\end\{(?:lstlisting|verbatim|tikzpicture)\})/gi
+    );
+    body = bodyParts
+      .map((part, idx) => {
+        if (idx % 2 === 1) return part;
+        let out = part;
+        for (const m of zeroArgMacros) {
+          out = out.replace(new RegExp(`\\\\${m.name}\\b(?:\\{\\})?`, "g"), () => m.val);
+        }
+        return out;
+      })
+      .join("");
   }
 
   const useChapters =
@@ -269,15 +312,65 @@ function parseLatexToTiptapJson(
     body = body.replace(abstractMatch[0], "");
   }
 
-  // Tokenize body into structured blocks (chapters, sections, subsections, figures, tables, standalone tabulars, lists, equations)
-  const blockRegex =
-    /(\\chapter\*?\{[^}]+\}|\\section\*?\{[^}]+\}|\\subsection\*?\{[^}]+\}|\\subsubsection\*?\{[^}]+\}|\\begin\{figure\}(?:\[[^\]]*\])?[\s\S]*?\\end\{figure\}|\\includegraphics(?:\[[^\]]*\])?\{[^}]+\}|\\begin\{table\}(?:\[[^\]]*\])?[\s\S]*?\\end\{table\}|\\begin\{tabular\}\{[^}]*\}[\s\S]*?\\end\{tabular\}|\\begin\{itemize\}[\s\S]*?\\end\{itemize\}|\\begin\{enumerate\}[\s\S]*?\\end\{enumerate\}|\\begin\{equation\*?\}[\s\S]*?\\end\{equation\*?\})/gi;
+  // Tokenize body into structured blocks (chapters, sections, subsections, figures, tables, longtables, tabularx, code listings, TikZ, lists, equations)
+  const BRACED = "\\{(?:[^{}]|\\{[^{}]*\\})+\\}";
+  const COLSPEC = "\\{(?:[^{}]|\\{[^{}]*\\}|\\{\\{[^{}]*\\}\\})*\\}";
+  const blockRegex = new RegExp(
+    "(" +
+      [
+        `\\\\begin\\{(?:lstlisting|verbatim)\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{(?:lstlisting|verbatim)\\}`,
+        `\\\\begin\\{minted\\}(?:\\[[^\\]]*\\])?\\{[^}]*\\}[\\s\\S]*?\\\\end\\{minted\\}`,
+        `\\\\begin\\{(?:figure|sidewaysfigure)\\*?\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{(?:figure|sidewaysfigure)\\*?\\}`,
+        `\\\\begin\\{tikzpicture\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{tikzpicture\\}`,
+        `\\\\begin\\{algorithm\\*?\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{algorithm\\*?\\}`,
+        `\\\\includegraphics(?:\\[[^\\]]*\\])?\\{[^}]+\\}`,
+        `\\\\begin\\{longtable\\}(?:\\[[^\\]]*\\])?${COLSPEC}[\\s\\S]*?\\\\end\\{longtable\\}`,
+        `\\\\begin\\{(?:table|sidewaystable)\\*?\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{(?:table|sidewaystable)\\*?\\}`,
+        `\\\\begin\\{tabularx\\}\\{[^}]*\\}${COLSPEC}[\\s\\S]*?\\\\end\\{tabularx\\}`,
+        `\\\\begin\\{tabular\\*?\\}(?:\\{[^}]*\\})?${COLSPEC}[\\s\\S]*?\\\\end\\{tabular\\*?\\}`,
+        `\\\\begin\\{(?:itemize|enumerate|description)\\}(?:\\[[^\\]]*\\])?[\\s\\S]*?\\\\end\\{(?:itemize|enumerate|description)\\}`,
+        `\\\\begin\\{(?:equation|align|gather|multline)\\*?\\}[\\s\\S]*?\\\\end\\{(?:equation|align|gather|multline)\\*?\\}`,
+        `\\\\\\[[\\s\\S]*?\\\\\\]`,
+        `\\$\\$[\\s\\S]*?\\$\\$`,
+        `\\\\chapter\\*?${BRACED}`,
+        `\\\\section\\*?${BRACED}`,
+        `\\\\subsection\\*?${BRACED}`,
+        `\\\\subsubsection\\*?${BRACED}`,
+      ].join("|") +
+      ")",
+    "gi"
+  );
 
   const segments = body.split(blockRegex);
 
   for (const rawSeg of segments) {
     const seg = rawSeg.trim();
     if (!seg) continue;
+
+    // 0. Code listings (\begin{lstlisting}, \begin{verbatim}, \begin{minted})
+    const codeMatch =
+      seg.match(/^\\begin\{(?:lstlisting|verbatim)\}(?:\[[^\]]*\])?([\s\S]*?)\\end\{(?:lstlisting|verbatim)\}$/i) ||
+      seg.match(/^\\begin\{minted\}(?:\[[^\]]*\])?\{[^}]*\}([\s\S]*?)\\end\{minted\}$/i);
+    if (codeMatch) {
+      const rawCode = codeMatch[1].replace(/^\r?\n/, "").replace(/\r?\n\s*$/, "");
+      if (rawCode.trim()) {
+        nodes.push({
+          type: "codeBlock",
+          content: [{ type: "text", text: rawCode }],
+        });
+      }
+      continue;
+    }
+
+    // 0b. Standalone TikZ or Algorithm blocks — preserve raw LaTeX losslessly
+    if (/^\\begin\{(?:tikzpicture|algorithm\*?)\}/i.test(seg)) {
+      nodes.push({
+        type: "codeBlock",
+        attrs: { language: "latex-raw" },
+        content: [{ type: "text", text: seg }],
+      });
+      continue;
+    }
 
     // 1. Headings (\chapter, \section, \subsection)
     const chapMatch = seg.match(/^\\chapter\*?\{([\s\S]+)\}$/i);
@@ -320,10 +413,23 @@ function parseLatexToTiptapJson(
       continue;
     }
 
-    // 2. Figures & Standalone \includegraphics
-    if (/^\\begin\{figure\}/i.test(seg) || /^\\includegraphics/i.test(seg)) {
+    // 2. Figures, Sidewaysfigures & Standalone \includegraphics
+    if (
+      /^\\begin\{(?:figure|sidewaysfigure)\*?\}/i.test(seg) ||
+      /^\\includegraphics/i.test(seg)
+    ) {
+      // If figure wraps a TikZ diagram without \includegraphics, preserve raw LaTeX losslessly
+      if (/\\begin\{tikzpicture\}/i.test(seg) && !/\\includegraphics/i.test(seg)) {
+        nodes.push({
+          type: "codeBlock",
+          attrs: { language: "latex-raw" },
+          content: [{ type: "text", text: seg }],
+        });
+        continue;
+      }
+
       const imgMatch = seg.match(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/i);
-      const capMatch = seg.match(/\\caption\{([^}]+)\}/i);
+      const capMatch = seg.match(/\\caption\*?(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})+)\}/i);
       if (imgMatch) {
         const rawSrc = imgMatch[1].trim();
         const resolvedSrc = resolveImageUrl(rawSrc, imageMap);
@@ -343,12 +449,38 @@ function parseLatexToTiptapJson(
       continue;
     }
 
-    // 3. Wrapped \begin{table} ... \end{table}
-    if (/^\\begin\{table\}/i.test(seg)) {
-      const capMatch = seg.match(/\\caption\{([^}]+)\}/i);
-      const tabMatch = seg.match(
-        /\\begin\{tabular\}\{[^}]*\}([\s\S]*?)\\end\{tabular\}/i
+    // 3. Longtable (\begin{longtable}{...} ... \end{longtable})
+    if (/^\\begin\{longtable\}/i.test(seg)) {
+      const capMatch = seg.match(/\\caption\*?(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})+)\}/i);
+      const ltMatch = seg.match(
+        /^\\begin\{longtable\}(?:\[[^\]]*\])?\{(?:[^{}]|\{[^{}]*\}|\{\{[^{}]*\}\})*\}([\s\S]*?)\\end\{longtable\}$/i
       );
+      if (capMatch) {
+        nodes.push({
+          type: "paragraph",
+          content: [
+            { type: "text", marks: [{ type: "bold" }], text: "Table: " },
+            { type: "text", text: cleanInlineLatex(capMatch[1]) },
+          ],
+        });
+      }
+      if (ltMatch) {
+        const parsedTable = parseTabularToTiptapTable(ltMatch[1]);
+        if (parsedTable) nodes.push(parsedTable);
+      }
+      continue;
+    }
+
+    // 4. Wrapped \begin{table} / \begin{sidewaystable} (with tabular or tabularx inside)
+    if (/^\\begin\{(?:table|sidewaystable)\*?\}/i.test(seg)) {
+      const capMatch = seg.match(/\\caption\*?(?:\[[^\]]*\])?\{((?:[^{}]|\{[^{}]*\})+)\}/i);
+      const tabMatch =
+        seg.match(
+          /\\begin\{tabularx\}\{[^}]*\}\{(?:[^{}]|\{[^{}]*\}|\{\{[^{}]*\}\})*\}([\s\S]*?)\\end\{tabularx\}/i
+        ) ||
+        seg.match(
+          /\\begin\{tabular\*?\}(?:\{[^}]*\})?\{(?:[^{}]|\{[^{}]*\}|\{\{[^{}]*\}\})*\}([\s\S]*?)\\end\{tabular\*?\}/i
+        );
       if (capMatch) {
         nodes.push({
           type: "paragraph",
@@ -365,11 +497,15 @@ function parseLatexToTiptapJson(
       continue;
     }
 
-    // 4. Standalone \begin{tabular} ... \end{tabular} (e.g. Certificate / Approval / Declaration signature blocks)
-    if (/^\\begin\{tabular\}/i.test(seg)) {
-      const tabMatch = seg.match(
-        /^\\begin\{tabular\}\{[^}]*\}([\s\S]*?)\\end\{tabular\}$/i
-      );
+    // 5. Standalone \begin{tabularx} or \begin{tabular}
+    if (/^\\begin\{tabular(?:x|\*)?\}/i.test(seg)) {
+      const tabMatch =
+        seg.match(
+          /^\\begin\{tabularx\}\{[^}]*\}\{(?:[^{}]|\{[^{}]*\}|\{\{[^{}]*\}\})*\}([\s\S]*?)\\end\{tabularx\}$/i
+        ) ||
+        seg.match(
+          /^\\begin\{tabular\*?\}(?:\{[^}]*\})?\{(?:[^{}]|\{[^{}]*\}|\{\{[^{}]*\}\})*\}([\s\S]*?)\\end\{tabular\*?\}$/i
+        );
       if (tabMatch) {
         const parsedTable = parseTabularToTiptapTable(tabMatch[1]);
         if (parsedTable) nodes.push(parsedTable);
@@ -377,16 +513,21 @@ function parseLatexToTiptapJson(
       continue;
     }
 
-    // 5. Lists (\begin{itemize} / \begin{enumerate})
-    if (/^\\begin\{(itemize|enumerate)\}/i.test(seg)) {
+    // 6. Lists (\begin{itemize} / \begin{enumerate} / \begin{description})
+    if (/^\\begin\{(itemize|enumerate|description)\}/i.test(seg)) {
       const isOrdered = /^\\begin\{enumerate\}/i.test(seg);
       const inner = seg
-        .replace(/^\\begin\{(itemize|enumerate)\}/i, "")
-        .replace(/\\end\{(itemize|enumerate)\}$/i, "");
-      const items = inner
-        .split(/\\item\b/)
-        .map((i) => cleanInlineLatex(i))
-        .filter(Boolean);
+        .replace(/^\\begin\{(?:itemize|enumerate|description)\}(?:\[[^\]]*\])?/i, "")
+        .replace(/\\end\{(?:itemize|enumerate|description)\}$/i, "");
+      const rawItems = inner.split(/\\item(?:\s*\[([^\]]*)\])?(?=\s|$|\{)/);
+      // split with capture group produces: [before, optLabel1, body1, optLabel2, body2, ...]
+      const items: string[] = [];
+      for (let i = 1; i < rawItems.length; i += 2) {
+        const optLabel = rawItems[i] ? cleanInlineLatex(rawItems[i]) : "";
+        const itemBody = cleanInlineLatex(rawItems[i + 1] || "");
+        const combined = optLabel && itemBody ? `${optLabel}: ${itemBody}` : itemBody || optLabel;
+        if (combined) items.push(combined);
+      }
       if (items.length > 0) {
         nodes.push({
           type: isOrdered ? "orderedList" : "bulletList",
@@ -404,26 +545,34 @@ function parseLatexToTiptapJson(
       continue;
     }
 
-    // 6. Display Equations
-    const eqMatch = seg.match(
-      /^\\begin\{equation\*?\}([\s\S]*?)\\end\{equation\*?\}$/i
-    );
+    // 7. Display Equations (\begin{equation}, \begin{align}, \begin{gather}, \[...\], $$...$$)
+    const eqMatch =
+      seg.match(/^\\begin\{(?:equation|align|gather|multline)\*?\}([\s\S]*?)\\end\{(?:equation|align|gather|multline)\*?\}$/i) ||
+      seg.match(/^\\\[([\s\S]*?)\\\]$/) ||
+      seg.match(/^\$\$([\s\S]*?)\$\$$/);
     if (eqMatch) {
-      nodes.push({
-        type: "paragraph",
-        content: [
-          {
-            type: "text",
-            marks: [{ type: "code" }],
-            text: `$$ ${eqMatch[1].trim()} $$`,
-          },
-        ],
-      });
+      const cleanEq = eqMatch[1]
+        .replace(/\\label\{[^}]*\}/gi, "")
+        .replace(/\\nonumber\b|\\notag\b/gi, "")
+        .trim();
+      if (cleanEq) {
+        nodes.push({
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              marks: [{ type: "code" }],
+              text: `$$ ${cleanEq} $$`,
+            },
+          ],
+        });
+      }
       continue;
     }
 
-    // 7. Standard paragraphs (split on \par, double newlines, or explicit \\ line breaks)
-    const paras = seg.split(/(?:\\par\b|\n\s*\n|\\\\)/);
+    // 8. Standard paragraphs (split on \par or blank lines; avoid splitting \\ inside inline math)
+    const strippedWrapper = seg.replace(/\\(?:begin|end)\{(?:center|flushleft|flushright|quote|quotation|minipage)\}(?:\{[^}]*\})?/gi, "");
+    const paras = strippedWrapper.split(/(?:\\par\b|\n\s*\n)/);
     for (const p of paras) {
       const cleaned = cleanInlineLatex(p);
       if (cleaned) {
@@ -454,43 +603,75 @@ function parseLatexToTiptapJson(
   };
 }
 
-function cleanInlineLatex(str: string): string {
-  let s = str
+const INLINE_MATH_SPLIT_REGEX =
+  /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$(?![0-9]))/g;
+
+function cleanProseSegment(raw: string): string {
+  let s = raw
     .replace(/``/g, '"')
-    .replace(/''/g, '"');
+    .replace(/''/g, '"')
+    .replace(/~/g, " ");
 
-  // 1. Strip font size commands even if glued to text like {\LargeTitle} or {\large\textbf{...}}
-  s = s.replace(/\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)\b\s*/gi, "");
-  s = s.replace(/\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?=[^a-zA-Z]|$|[A-Z])/gi, "");
-  s = s.replace(/\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)/gi, "");
+  // 1. Convert inline references, citations, URLs, and footnotes into clean readable text
+  s = s.replace(/\\cite[a-zA-Z*]*\s*(?:\[[^\]]*\])*\s*\{([^}]*)\}/gi, "[$1]");
+  s = s.replace(/\\(?:ref|eqref|autoref|pageref|nameref)\s*\{([^}]*)\}/gi, "$1");
+  s = s.replace(/\\href\s*\{[^}]*\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/gi, "$1");
+  s = s.replace(/\\url\s*\{([^}]*)\}/gi, "$1");
+  s = s.replace(/\\footnote\s*\{((?:[^{}]|\{[^{}]*\})*)\}/gi, " ($1)");
 
-  // 2. Unwrap common font styles (2 passes for nested like \textbf{\textit{...}})
-  s = s.replace(/\\(?:textbf|textit|textsc|textsf|texttt|emph|underline|text)\s*\{([^}]*)\}/gi, "$1");
-  s = s.replace(/\\(?:textbf|textit|textsc|textsf|texttt|emph|underline|text)\s*\{([^}]*)\}/gi, "$1");
+  // 2. Unwrap nested font styles (up to 4 passes for nested \textbf{\textit{...}})
+  for (let pass = 0; pass < 4; pass++) {
+    s = s.replace(
+      /\\(?:textbf|textit|textsc|textsf|texttt|textrm|emph|underline|text|mbox)\s*\{([^{}]*)\}/gi,
+      "$1"
+    );
+  }
 
-  // 3. Remove layout / spacing macros
-  s = s.replace(/\\centering\b\s*/gi, "");
-  s = s.replace(/\\noindent\b\s*/gi, "");
-  s = s.replace(/\\par\b\s*/gi, " ");
-  s = s.replace(/\\vfill\b\s*/gi, " ");
-  s = s.replace(/\\hfill\b\s*/gi, " ");
-  s = s.replace(/\\newpage\b\s*/gi, " ");
-  s = s.replace(/\\clearpage\b\s*/gi, " ");
-  s = s.replace(/\\hspace\*?\{[^}]*\}/gi, " ");
-  s = s.replace(/\\vspace\*?\{[^}]*\}/gi, " ");
+  // 3. Strip font size & alignment declarations
+  s = s.replace(
+    /\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge|justifying|raggedright|raggedleft|centering|noindent|sloppy|fussy|normalfont|selectfont|bf|it|rm|sc|tt)\b\s*/g,
+    ""
+  );
+  s = s.replace(
+    /\\(?:tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?=[^a-zA-Z]|$|[A-Z])/g,
+    ""
+  );
+
+  // 4. Remove spacing / page-break macros
+  s = s.replace(/\\(?:par|vfill|hfill|newpage|clearpage|cleardoublepage|pagebreak|linebreak|allowbreak)\b\s*/gi, " ");
+  s = s.replace(/\\(?:hspace|vspace|vskip|hskip)\*?\{[^}]*\}/gi, " ");
   s = s.replace(/\\\\(?:\[[^\]]*\])?/g, " ");
 
-  // 4. Unescape LaTeX escaped characters
+  // 5. Unescape standard LaTeX escaped punctuation into clean readable characters
   s = s.replace(/\\&/g, "&");
   s = s.replace(/\\_/g, "_");
   s = s.replace(/\\%/g, "%");
   s = s.replace(/\\\$/g, "$");
   s = s.replace(/\\#/g, "#");
+  s = s.replace(/\\\{/g, "{");
+  s = s.replace(/\\\}/g, "}");
 
-  // 5. Remove curly braces and collapse whitespace
+  // 6. Strip any remaining unknown LaTeX control words in prose so stray '\foo' never corrupts compilation
+  s = s.replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?\s*/g, "");
+
+  // 7. Remove leftover grouping braces in prose
   s = s.replace(/[{}]/g, "");
-  s = s.replace(/\s+/g, " ").trim();
   return s;
+}
+
+function cleanInlineLatex(str: string): string {
+  // Split around inline/display math so math formulas ($y \in \{0, 1\}$, $10\,\mu\text{M}$, $\text{IC}_{50}$) remain 100% intact!
+  const parts = str.split(INLINE_MATH_SPLIT_REGEX);
+  const processed = parts
+    .map((part, idx) => {
+      if (idx % 2 === 1) {
+        return part;
+      }
+      return cleanProseSegment(part);
+    })
+    .join("");
+
+  return processed.replace(/\s+/g, " ").trim();
 }
 
 export async function POST(req: NextRequest) {
@@ -666,16 +847,9 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Recursively inline \input{...} and \include{...} relative to each file (just like LaTeX)
-      const stripComments = (str: string) =>
-        str
-          .split("\n")
-          .map((line) => line.replace(/(^|[^\\])%.*$/, "$1"))
-          .join("\n");
-
       const resolveInputs = (texContent: string, currentFilePath: string, depth = 0): string => {
         if (depth > 6) return texContent;
-        const uncommented = stripComments(texContent);
+        const uncommented = stripLatexCommentsSafe(texContent);
         const currentDir = path.posix.dirname(currentFilePath);
         return uncommented.replace(
           /\\(?:input|include)\{([^}]+)\}/gi,
